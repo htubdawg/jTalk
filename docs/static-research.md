@@ -27,7 +27,7 @@ frequencies, bandwidths, and gains. It synthesizes that path separately
 from glottal voicing and aspiration. jTalk already separates the paths.
 Its S and Z use a fixed band center and width within each phone, followed
 by a filter that further concentrates the energy. The
-[CHIMERA architecture](https://github.com/jamesondh/chimera-vocal-synth/blob/main/docs/architecture.md#1-airway-acoustics)
+[CHIMERA architecture](https://github.com/jamesondh/chimera-vocal-synth/blob/main/docs/architecture.md#L59-L62)
 models the turbulence source at the constriction and adds an obstacle
 source for sibilants, giving their sound a physical dependence on how
 the tongue and teeth shape the jet.
