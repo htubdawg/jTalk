@@ -1,5 +1,27 @@
 # Investigating the static in jTalk dialogue
 
+## Consonant-noise level comparison
+
+Listening feedback on the revised frication envelopes reported
+static in both versions, in different places. The
+[level comparison](../downloads/jTalk-consonant-levels.wav)
+repeats the excerpt through “symphony again” four times. Each pass
+uses the same renderer, breath, aspiration, pitch, timing, and output
+gain. The test varies the whole consonant-noise layer, including
+brief releases.
+
+| Starts at | Consonant noise |
+| --- | --- |
+| 0:00.00 | Current level |
+| 0:06.80 | 12 dB lower |
+| 0:13.60 | 18 dB lower |
+| 0:20.40 | Muted |
+
+The 12 and 18 dB trials reduced 4–8 kHz energy in the rendered
+excerpt by 11.8 and 17.3 dB respectively. Overall RMS level changed
+by about 0.01 dB. The control was byte-identical to the revised
+desktop-settings render before level matching.
+
 ## Listening control with generated noise off
 
 The [noise-off comparison](../downloads/jTalk-noise-off-ab.wav) starts
