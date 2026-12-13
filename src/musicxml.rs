@@ -5,8 +5,10 @@ use std::path::Path;
 
 use roxmltree::{Document, Node};
 
-use crate::english::{Pronunciations, Sound, distribute, lyric_syllables, weight};
-use crate::{Cue, Pitch, Plan, Result, invalid, midi_hz};
+use crate::english::{Pronunciations, Sound, distribute, is_nucleus, lyric_syllables, weight};
+use crate::performance::{DynamicPoint, SungNote};
+use crate::timing::preferred_duration;
+use crate::{Cue, Performance, Phone, Pitch, Plan, Result, invalid, midi_hz};
 
 const MAX_XML_BYTES: u64 = 16 * 1024 * 1024;
 const EPSILON: f64 = 1e-8;
@@ -291,7 +293,79 @@ struct Note {
 struct Line {
     notes: Vec<Note>,
     tempos: Vec<Tempo>,
+    dynamics: Vec<DynamicEvent>,
     beats: f64,
+}
+
+struct DynamicEvent {
+    beat: f64,
+    kind: DynamicKind,
+}
+
+enum DynamicKind {
+    Level(f64),
+    Wedge { number: String, change: Option<f64> },
+}
+
+fn collect_dynamics(
+    events: &mut Vec<DynamicEvent>,
+    node: Element<'_, '_>,
+    beat: f64,
+) -> Result<()> {
+    let sound = if named(node, "sound") {
+        Some(node)
+    } else {
+        child(node, "sound")
+    };
+    let level = if let Some(value) = sound.and_then(|s| s.attribute("dynamics")) {
+        Some(
+            20.0 * (number(value, "dynamics")? / 100.0)
+                .clamp(0.03, 2.0)
+                .log10(),
+        )
+    } else {
+        node.children()
+            .filter(|&node| named(node, "direction-type"))
+            .filter_map(|node| child(node, "dynamics"))
+            .flat_map(|node| node.children().filter(Node::is_element))
+            .find_map(|mark| match mark.tag_name().name() {
+                "ppp" => Some(-16.0),
+                "pp" => Some(-12.0),
+                "p" => Some(-8.0),
+                "mp" => Some(-4.0),
+                "mf" => Some(-1.5),
+                "f" => Some(2.5),
+                "ff" => Some(5.0),
+                "fff" => Some(7.0),
+                _ => None,
+            })
+    };
+    if let Some(db) = level {
+        events.push(DynamicEvent {
+            beat,
+            kind: DynamicKind::Level(db),
+        });
+    }
+    for wedge in node
+        .children()
+        .filter(|&node| named(node, "direction-type"))
+        .filter_map(|node| child(node, "wedge"))
+    {
+        let change = match wedge.attribute("type") {
+            Some("crescendo") => Some(5.0),
+            Some("diminuendo") => Some(-5.0),
+            Some("stop") => None,
+            _ => continue,
+        };
+        events.push(DynamicEvent {
+            beat,
+            kind: DynamicKind::Wedge {
+                number: wedge.attribute("number").unwrap_or("1").to_owned(),
+                change,
+            },
+        });
+    }
+    Ok(())
 }
 
 fn pitch(note: Element<'_, '_>, transpose: f64) -> Result<f64> {
@@ -319,7 +393,11 @@ fn pitch(note: Element<'_, '_>, transpose: f64) -> Result<f64> {
     Ok(midi)
 }
 
-fn parse_line(part: Element<'_, '_>, selection: Option<(&str, &str, &str)>) -> Result<Line> {
+fn parse_line(
+    part: Element<'_, '_>,
+    selection: Option<(&str, &str, &str)>,
+    expression: bool,
+) -> Result<Line> {
     let mut line = Line::default();
     let mut divisions = 1.0;
     let mut transpose = 0.0;
@@ -355,7 +433,22 @@ fn parse_line(part: Element<'_, '_>, selection: Option<(&str, &str, &str)>) -> R
                     }
                 }
                 "direction" => {
-                    if let Some(bpm) = direction_tempo(node)? {
+                    let bpm = direction_tempo(node)?;
+                    let dynamic_direction = expression
+                        && selection.is_some_and(|(voice, staff, _)| {
+                            text(node, "voice").is_none_or(|value| value == voice)
+                                && text(node, "staff").is_none_or(|value| value == staff)
+                        })
+                        && (child(node, "sound")
+                            .is_some_and(|sound| sound.attribute("dynamics").is_some())
+                            || node
+                                .children()
+                                .filter(|&node| named(node, "direction-type"))
+                                .any(|node| {
+                                    child(node, "dynamics").is_some()
+                                        || child(node, "wedge").is_some()
+                                }));
+                    if bpm.is_some() || dynamic_direction {
                         // An offset on a direction applies to playback unless it explicitly says otherwise.
                         let offset = child(node, "offset")
                             .filter(|el| el.attribute("sound") != Some("no"))
@@ -363,7 +456,12 @@ fn parse_line(part: Element<'_, '_>, selection: Option<(&str, &str, &str)>) -> R
                             .unwrap_or("0");
                         let beat =
                             (cursor + number(offset, "direction offset")? / divisions).max(0.0);
-                        line.tempos.push(Tempo { beat, bpm });
+                        if let Some(bpm) = bpm {
+                            line.tempos.push(Tempo { beat, bpm });
+                        }
+                        if dynamic_direction {
+                            collect_dynamics(&mut line.dynamics, node, beat)?;
+                        }
                     }
                 }
                 "sound" => {
@@ -372,6 +470,9 @@ fn parse_line(part: Element<'_, '_>, selection: Option<(&str, &str, &str)>) -> R
                             beat: cursor,
                             bpm: number(value, "tempo")?,
                         });
+                    }
+                    if expression && selection.is_some() {
+                        collect_dynamics(&mut line.dynamics, node, cursor)?;
                     }
                 }
                 "note" | "backup" | "forward" => {
@@ -472,6 +573,113 @@ impl Clock {
     }
 }
 
+fn dynamics_track(mut events: Vec<DynamicEvent>, clock: &Clock) -> Vec<DynamicPoint> {
+    if events.is_empty() {
+        return Vec::new();
+    }
+    events.sort_by(|a, b| a.beat.total_cmp(&b.beat));
+    let mut points = vec![DynamicPoint {
+        time: 0.0,
+        db: 0.0,
+        ramp: false,
+    }];
+    let mut active = None;
+    let mut level = 0.0;
+    for event in &events {
+        let (db, ramp) = match &event.kind {
+            DynamicKind::Level(db) => (*db, false),
+            DynamicKind::Wedge {
+                number,
+                change: Some(change),
+            } => {
+                active = Some((number, *change));
+                (level, false)
+            }
+            DynamicKind::Wedge {
+                number,
+                change: None,
+            } => {
+                let Some((_, change)) = active.take_if(|(id, _)| *id == number) else {
+                    continue;
+                };
+                let explicit = events
+                    .iter()
+                    .skip(events.partition_point(|e| e.beat < event.beat))
+                    .take_while(|e| e.beat == event.beat)
+                    .find_map(|e| match e.kind {
+                        DynamicKind::Level(db) => Some(db),
+                        _ => None,
+                    });
+                (explicit.unwrap_or((level + change).clamp(-20.0, 8.0)), true)
+            }
+        };
+        let time = clock.time(event.beat);
+        let last = points.last_mut().unwrap();
+        if last.time == time {
+            last.db = db;
+            last.ramp |= ramp;
+        } else {
+            points.push(DynamicPoint { time, db, ramp });
+        }
+        level = db;
+    }
+    points
+}
+
+fn distribute_fitted(plan: &mut Plan, sounds: &[Sound], start: f64, end: f64) {
+    if sounds.is_empty() {
+        return;
+    }
+    let budget = end - start;
+    let settings: Vec<_> = sounds
+        .iter()
+        .enumerate()
+        .map(|(index, sound)| {
+            let (floor, flexibility) = if sound.is_nucleus() {
+                (0.030, 8.0)
+            } else {
+                (0.008, 1.0)
+            };
+            (preferred_duration(sounds, index), floor, flexibility)
+        })
+        .collect();
+    let total_floor: f64 = settings.iter().map(|(_, floor, _)| *floor).sum();
+    let floor_scale = (0.9 * budget / total_floor).min(1.0);
+    // Project preferred durations onto the available interval with per-phone
+    // floors. Vowels absorb most of the stretch in a long note.
+    let projected = |prior: f64, floor: f64, flexibility: f64, shift: f64| {
+        (prior + flexibility * shift).max(floor * floor_scale)
+    };
+    let (mut low, mut high) = (-0.260, budget);
+    for _ in 0..44 {
+        let mid = (low + high) * 0.5;
+        let sum: f64 = settings
+            .iter()
+            .map(|&(p, f, w)| projected(p, f, w, mid))
+            .sum();
+        if sum > budget {
+            high = mid;
+        } else {
+            low = mid;
+        }
+    }
+    let shift = (low + high) * 0.5;
+    let mut cursor = start;
+    for (index, (&sound, (p, f, w))) in sounds.iter().zip(settings).enumerate() {
+        let boundary = if index + 1 == sounds.len() {
+            end
+        } else {
+            cursor + projected(p, f, w, shift)
+        };
+        plan.phones.push(Phone {
+            symbol: sound.symbol.into(),
+            start: cursor,
+            end: boundary,
+        });
+        cursor = boundary;
+    }
+}
+
 struct Syllable {
     lyric: Lyric,
     notes: Vec<Note>,
@@ -521,6 +729,7 @@ fn add_syllable(
     syllable: &Syllable,
     sounds: &[Sound],
     clock: &Clock,
+    expressive: bool,
 ) -> Result<()> {
     let first = &syllable.notes[0];
     let last = syllable.notes.last().unwrap();
@@ -538,17 +747,20 @@ fn add_syllable(
     if let (Some(first), Some(last)) = (first_nucleus, last_nucleus) {
         let onset = &sounds[..first];
         let coda = &sounds[last + 1..];
-        let lead = onset
-            .iter()
-            .copied()
-            .map(weight)
+        let duration = |index: usize| {
+            if expressive {
+                preferred_duration(sounds, index)
+            } else {
+                weight(sounds[index])
+            }
+        };
+        let lead = (0..first)
+            .map(duration)
             .sum::<f64>()
             .min(first_length * 0.32)
             .min(0.15);
-        let tail = coda
-            .iter()
-            .copied()
-            .map(weight)
+        let tail = (last + 1..sounds.len())
+            .map(duration)
             .sum::<f64>()
             .min(last_length * 0.30)
             .min(0.14);
@@ -556,21 +768,40 @@ fn add_syllable(
         // lands on it. Borrow from a rest or up to half the previous phone.
         let earliest = plan.phones.last().map_or(0.0, |phone| {
             if phone.end > start - EPSILON {
-                (phone.start + phone.end) * 0.5
+                let halfway = (phone.start + phone.end) * 0.5;
+                if expressive {
+                    let minimum = if is_nucleus(&phone.symbol) {
+                        0.030
+                    } else {
+                        0.008
+                    };
+                    halfway.max((phone.start + minimum).min(phone.end))
+                } else {
+                    halfway
+                }
             } else {
                 phone.end
             }
         });
-        let early = (lead * 0.6).min(start - earliest).max(0.0);
+        let early = (lead * if expressive { 1.0 } else { 0.6 })
+            .min(start - earliest)
+            .max(0.0);
         if let Some(phone) = plan.phones.last_mut()
             && phone.end > start - early
         {
             phone.end = start - early;
         }
         let onset_start = start - early;
-        distribute(plan, onset, onset_start, onset_start + lead);
-        distribute(plan, &sounds[first..=last], onset_start + lead, end - tail);
-        distribute(plan, coda, end - tail, end);
+        let allocate = if expressive {
+            distribute_fitted
+        } else {
+            distribute
+        };
+        allocate(plan, onset, onset_start, onset_start + lead);
+        allocate(plan, &sounds[first..=last], onset_start + lead, end - tail);
+        allocate(plan, coda, end - tail, end);
+    } else if expressive {
+        distribute_fitted(plan, sounds, start, end);
     } else {
         distribute(plan, sounds, start, end);
     }
@@ -624,6 +855,7 @@ fn schedule(
     line: &[Syllable],
     clock: &Clock,
     pronunciations: &Pronunciations,
+    expressive: bool,
 ) -> Result<()> {
     let mut groups = line.iter();
     while let Some(first) = groups.next() {
@@ -654,7 +886,7 @@ fn schedule(
             if sounds.is_empty() {
                 return Err(invalid(format!("empty pronunciation for lyric {word:?}")));
             }
-            add_syllable(plan, syllable, &sounds, clock)?;
+            add_syllable(plan, syllable, &sounds, clock, expressive)?;
         }
     }
     Ok(())
@@ -681,8 +913,35 @@ pub fn plan_song(
     options: &SongOptions,
     pronunciations: &Pronunciations,
 ) -> Result<Plan> {
-    let xml = score_xml(path.as_ref())?;
-    let document = score_document(&xml)?;
+    Ok(plan_score(path.as_ref(), options, pronunciations, false)?.plan)
+}
+
+/// Plan a scored vocal with contextual syllable timing and score expression.
+pub fn plan_expressive_song(
+    path: impl AsRef<Path>,
+    options: &SongOptions,
+    pronunciations: &Pronunciations,
+) -> Result<Performance> {
+    plan_score(path.as_ref(), options, pronunciations, true)
+}
+
+fn plan_score(
+    path: &Path,
+    options: &SongOptions,
+    pronunciations: &Pronunciations,
+    expressive: bool,
+) -> Result<Performance> {
+    let xml = score_xml(path)?;
+    plan_score_xml(&xml, options, pronunciations, expressive)
+}
+
+fn plan_score_xml(
+    xml: &str,
+    options: &SongOptions,
+    pronunciations: &Pronunciations,
+    expressive: bool,
+) -> Result<Performance> {
+    let document = score_document(xml)?;
     let root = document.root_element();
     let LyricLine {
         part,
@@ -692,9 +951,9 @@ pub fn plan_song(
         ..
     } = select(root, options)?;
     let conductor = root.children().find(|&node| named(node, "part")).unwrap();
-    let line = parse_line(part, Some((voice, staff, verse)))?;
+    let line = parse_line(part, Some((voice, staff, verse)), expressive)?;
     let mut tempos = if conductor != part {
-        parse_line(conductor, None)?.tempos
+        parse_line(conductor, None, false)?.tempos
     } else {
         Vec::new()
     };
@@ -709,6 +968,62 @@ pub fn plan_song(
         duration: clock.time(line.beats),
         ..Plan::default()
     };
-    schedule(&mut plan, &syllables, &clock, pronunciations)?;
-    Ok(plan)
+    schedule(&mut plan, &syllables, &clock, pronunciations, expressive)?;
+    let notes = expressive.then(|| {
+        let mut notes: Vec<SungNote> = Vec::new();
+        let mut last_midi = None;
+        for note in syllables.iter().flat_map(|syllable| &syllable.notes) {
+            let start = clock.time(note.start);
+            let end = clock.time(note.end);
+            if note.tied_from_previous
+                && last_midi == Some(note.midi)
+                && let Some(previous) = notes.last_mut()
+                && (previous.end - start).abs() < EPSILON
+            {
+                previous.end = end;
+            } else {
+                notes.push(SungNote { start, end });
+            }
+            last_midi = Some(note.midi);
+        }
+        notes
+    });
+    Ok(Performance {
+        plan,
+        accents: Vec::new(),
+        notes,
+        dynamics: dynamics_track(line.dynamics, &clock),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{SpeechArticulation, Voice, render_performance};
+
+    #[test]
+    fn tied_note_keeps_one_vibrato_window_and_renders_the_crescendo() {
+        let xml = r#"<score-partwise>
+          <part-list><score-part id="P1"><part-name>Voice</part-name></score-part></part-list>
+          <part id="P1"><measure number="1">
+          <direction><direction-type><dynamics><p/></dynamics></direction-type></direction>
+          <direction><direction-type><wedge type="crescendo"/></direction-type></direction>
+          <note><pitch><step>C</step><octave>4</octave></pitch><duration>2</duration>
+            <tie type="start"/><lyric><syllabic>single</syllabic><text>ah</text></lyric></note>
+          <note><pitch><step>C</step><octave>4</octave></pitch><duration>2</duration><tie type="stop"/></note>
+          <direction><direction-type><wedge type="stop"/></direction-type></direction>
+          </measure></part></score-partwise>"#;
+        let options = SongOptions::default();
+        let pronunciations = Pronunciations::default();
+        let song = plan_score_xml(xml, &options, &pronunciations, true).unwrap();
+        let notes = song.notes.as_ref().unwrap();
+        assert_eq!(notes.len(), 1);
+        assert_eq!((notes[0].start, notes[0].end), (0.0, 2.0));
+        assert_eq!(song.dynamic_db(1.0, &mut 0), -5.5);
+        let audio =
+            render_performance(&song, Voice::robot(), 16_000, SpeechArticulation::Connected)
+                .unwrap();
+        let power = |slice: &[f32]| slice.iter().map(|x| x * x).sum::<f32>();
+        assert!(power(&audio.samples[24_000..28_000]) > 1.6 * power(&audio.samples[4000..8000]));
+    }
 }

@@ -7,7 +7,9 @@ use flate2::read::GzDecoder;
 
 use crate::prosody::{Nucleus, SpeechProsody, append_pitch};
 use crate::timing::{SpeechTiming, append_durations, retime_plan};
-use crate::{Cue, PHONE_SYMBOLS, PHONE_VARIANTS, Phone, Plan, Result, Voice, guessing, invalid};
+use crate::{
+    Cue, PHONE_SYMBOLS, PHONE_VARIANTS, Performance, Phone, Plan, Result, Voice, guessing, invalid,
+};
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Sound {
@@ -17,8 +19,12 @@ pub(crate) struct Sound {
 
 impl Sound {
     pub fn is_nucleus(self) -> bool {
-        VOWELS.contains(&self.symbol)
+        is_nucleus(self.symbol)
     }
+}
+
+pub(crate) fn is_nucleus(symbol: &str) -> bool {
+    VOWELS.contains(&symbol)
 }
 
 const VOWELS: &[&str] = &[
@@ -465,19 +471,44 @@ pub fn plan_speech_with_options(
     pronunciations: &Pronunciations,
     options: SpeechPlanOptions,
 ) -> Result<Plan> {
+    Ok(plan_dialogue(text, voice, pronunciations, options, false)?.plan)
+}
+
+/// Plan dialogue with contextual pronunciation and stress-driven acoustic controls.
+pub fn plan_expressive_speech(
+    text: &str,
+    voice: Voice,
+    pronunciations: &Pronunciations,
+    options: SpeechPlanOptions,
+) -> Result<Performance> {
+    plan_dialogue(text, voice, pronunciations, options, true)
+}
+
+fn plan_dialogue(
+    text: &str,
+    voice: Voice,
+    pronunciations: &Pronunciations,
+    options: SpeechPlanOptions,
+    expressive: bool,
+) -> Result<Performance> {
     if !options.speed.is_finite() || !(0.25..=4.0).contains(&options.speed) {
         return Err(invalid("speech speed must be between 0.25 and 4"));
     }
     let mut plan = Plan::default();
     let mut durations = Vec::new();
+    let mut accents = Vec::new();
     let mut start = 0;
     for (end, punctuation) in text.char_indices().chain([(text.len(), '\0')]) {
         if !matches!(punctuation, '.' | '?' | '!' | ',' | ';' | ':' | '—' | '\0') {
             continue;
         }
-        let phrase = words(&text[start..end])
-            .map(|word| Ok((word, pronunciations.resolve(word)?.into_owned())))
-            .collect::<Result<Vec<_>>>()?;
+        let phrase = if expressive {
+            contextual_pronunciations(words(&text[start..end]).collect(), pronunciations)?
+        } else {
+            words(&text[start..end])
+                .map(|word| Ok((word, pronunciations.resolve(word)?.into_owned())))
+                .collect::<Result<Vec<_>>>()?
+        };
         if !phrase.is_empty() {
             add_phrase(
                 &mut plan,
@@ -490,6 +521,21 @@ pub fn plan_speech_with_options(
             if options.timing == SpeechTiming::Contextual {
                 append_durations(&phrase, &mut durations);
             }
+            if expressive {
+                for (word, sounds) in &phrase {
+                    let function = is_function_word(word, phrase.len());
+                    let emphasis =
+                        word.len() > 1 && word.bytes().all(|ch| !ch.is_ascii_lowercase());
+                    accents.extend(sounds.iter().map(|sound| {
+                        match (sound.is_nucleus(), sound.stress) {
+                            (true, 1) if emphasis => 1.25,
+                            (true, 1) if !function => 0.75,
+                            (true, 2) if !function => 0.35,
+                            _ => 0.0,
+                        }
+                    }));
+                }
+            }
         }
         start = end + punctuation.len_utf8();
     }
@@ -499,5 +545,112 @@ pub fn plan_speech_with_options(
     if options.timing == SpeechTiming::Contextual {
         retime_plan(&mut plan, &durations, options.speed);
     }
-    Ok(plan)
+    Ok(Performance {
+        plan,
+        accents,
+        notes: None,
+        dynamics: Vec::new(),
+    })
+}
+
+fn contextual_pronunciations<'a>(
+    words: Vec<&'a str>,
+    pronunciations: &Pronunciations,
+) -> Result<Vec<(&'a str, Vec<Sound>)>> {
+    if words.is_empty() {
+        return Ok(Vec::new());
+    }
+    let keys: Vec<_> = words.iter().map(|word| normalize(word)).collect();
+    let mut variants = Vec::with_capacity(words.len());
+    let mut backlinks = Vec::<Vec<usize>>::with_capacity(words.len());
+    let mut costs = Vec::<f64>::new();
+    for (index, (word, key)) in words.iter().zip(&keys).enumerate() {
+        let marked = word.len() > 1 && word.bytes().all(|ch| !ch.is_ascii_lowercase());
+        let contextual = matches!(
+            key.as_str(),
+            "the"
+                | "to"
+                | "and"
+                | "record"
+                | "present"
+                | "object"
+                | "permit"
+                | "produce"
+                | "refuse"
+                | "project"
+                | "conduct"
+                | "import"
+                | "contract"
+        );
+        let choices = match (contextual, pronunciations.lookup(word)) {
+            (true, Some(found)) => found.to_vec(),
+            _ => vec![pronunciations.resolve(word)?.into_owned()],
+        };
+        let previous_key = index.checked_sub(1).map(|i| keys[i].as_str()).unwrap_or("");
+        let previous_marked = index.checked_sub(1).is_some_and(|i| {
+            words[i].len() > 1 && words[i].bytes().all(|ch| !ch.is_ascii_lowercase())
+        });
+        let expects_initial_stress = match previous_key {
+            "the" | "a" | "an" | "this" | "that" | "my" | "your" | "his" | "her" | "our"
+            | "their" => Some(true),
+            "to" | "will" | "would" | "can" | "could" | "must" | "should" | "i" | "we" | "they" => {
+                Some(false)
+            }
+            _ => None,
+        };
+        let mut next_costs = Vec::with_capacity(choices.len());
+        let mut back = Vec::with_capacity(choices.len());
+        for (rank, choice) in choices.iter().enumerate() {
+            let nucleus = choice.iter().find(|sound| sound.is_nucleus());
+            let lexical_cost = if matches!(key.as_str(), "the" | "to" | "and") {
+                let strong = nucleus.is_some_and(|sound| sound.stress > 0);
+                f64::from(strong != (marked || index + 1 == words.len())) * 0.8
+            } else {
+                f64::from(expects_initial_stress.is_some_and(|expected| {
+                    nucleus.is_some_and(|sound| (sound.stress == 1) != expected)
+                })) * 1.2
+            };
+            let mut best = (0, f64::INFINITY);
+            if let Some(previous_choices) = variants.last() {
+                for (prior, &running) in costs.iter().enumerate() {
+                    let previous: &Vec<Vec<Sound>> = previous_choices;
+                    let penalty = if previous_marked {
+                        0.0
+                    } else {
+                        linking_cost(previous_key, &previous[prior], choice)
+                    };
+                    if running + penalty < best.1 {
+                        best = (prior, running + penalty);
+                    }
+                }
+            } else {
+                best = (0, 0.0);
+            }
+            back.push(best.0);
+            next_costs.push(best.1 + lexical_cost + rank as f64 * 0.12);
+        }
+        costs = next_costs;
+        variants.push(choices);
+        backlinks.push(back);
+    }
+    let mut selected = (0..costs.len())
+        .min_by(|&a, &b| costs[a].total_cmp(&costs[b]))
+        .unwrap();
+    let mut result = Vec::with_capacity(words.len());
+    for ((word, choices), back) in words.into_iter().zip(variants).zip(backlinks).rev() {
+        result.push((word, choices.into_iter().nth(selected).unwrap()));
+        selected = back[selected];
+    }
+    result.reverse();
+    Ok(result)
+}
+
+fn linking_cost(previous_word: &str, previous: &[Sound], following: &[Sound]) -> f64 {
+    let vowel_onset = following.first().is_some_and(|phone| phone.is_nucleus());
+    let vowel = previous.iter().find(|phone| phone.is_nucleus());
+    match previous_word {
+        "the" => f64::from(vowel.is_some_and(|p| (p.symbol == "IY") != vowel_onset)) * 1.25,
+        "to" => f64::from(vowel.is_some_and(|p| (p.symbol == "UW") != vowel_onset)) * 1.25,
+        _ => 0.0,
+    }
 }

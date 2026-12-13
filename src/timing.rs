@@ -56,6 +56,10 @@ fn duration(
     Some((log_duration + adjustment).exp().clamp(0.012, 0.260))
 }
 
+pub(crate) fn preferred_duration(sounds: &[Sound], index: usize) -> f64 {
+    duration(sounds, index, false, None).unwrap_or_else(|| crate::english::weight(sounds[index]))
+}
+
 pub(crate) fn append_durations(phrase: &[(&str, Vec<Sound>)], durations: &mut Vec<Option<f64>>) {
     for (word_index, (word, sounds)) in phrase.iter().enumerate() {
         let final_nucleus = if word_index + 1 == phrase.len() {

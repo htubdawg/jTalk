@@ -67,6 +67,11 @@ from aligned English speech. It works with either prosody or articulation
 mode. The default is `--timing legacy`. See the
 [timing evaluation and A/B](docs/contextual-timing.md).
 
+Use `speak --clean` for quieter breath with the selected speech plan.
+Use `speak --expressive` for contextual word pronunciations and stress-driven
+voice controls, or `sing --expressive` for fitted lyric timing and MusicXML
+dynamics. See the [performance preview](docs/expressive-preview.md).
+
 ## Prepare a vocal score
 
 1. Enter a single vocal melody with lyrics attached to its notes in MuseScore

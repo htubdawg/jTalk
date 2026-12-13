@@ -1,7 +1,8 @@
 use jtalk::{
     PHONE_SYMBOLS, PHONE_VARIANTS, Phone, Plan, Pronunciations, SongOptions, SpeechArticulation,
-    SpeechPlanOptions, SpeechProsody, SpeechTiming, Voice, plan_song, plan_speech,
-    plan_speech_with_options, plan_speech_with_prosody, pronounce, render, render_singing,
+    SpeechPlanOptions, SpeechProsody, SpeechTiming, Voice, plan_expressive_song,
+    plan_expressive_speech, plan_song, plan_speech, plan_speech_with_options,
+    plan_speech_with_prosody, pronounce, render, render_clean, render_performance, render_singing,
     render_with_articulation, song_lines, write_wav,
 };
 
@@ -619,14 +620,18 @@ fn default_dialogue_breath_is_present_below_voicing() {
         duration: 0.5,
         ..Plan::default()
     };
-    let aperiodic = |breath: f64| {
+    let aperiodic = |breath: f64, clean: bool| {
         let voice = Voice {
             speech_hz: 125.0,
             jitter_cents: 0.0,
             breath,
             ..Voice::default()
         };
-        let audio = render(&plan, voice, 48_000).unwrap();
+        let audio = if clean {
+            render_clean(&plan, voice, 48_000, SpeechArticulation::Classic).unwrap()
+        } else {
+            render(&plan, voice, 48_000).unwrap()
+        };
         let samples = &audio.samples[4800..19_200];
         let error: f64 = samples
             .iter()
@@ -636,12 +641,98 @@ fn default_dialogue_breath_is_present_below_voicing() {
         let power: f64 = samples.iter().map(|s| f64::from(s * s)).sum();
         error / power
     };
-    let dry = aperiodic(0.0);
-    let default = aperiodic(Voice::default().breath);
-    let desktop = aperiodic(0.73);
+    let dry = aperiodic(0.0, false);
+    let default = aperiodic(Voice::default().breath, false);
+    let desktop = aperiodic(0.73, false);
+    let clean = aperiodic(0.73, true);
     assert!(dry < 1e-6, "{dry}");
     assert!(default > 1e-7 && default < 1e-3, "{default}");
     assert!(desktop > default && desktop < 0.1, "{desktop}");
+    assert!(
+        clean > 1e-7 && clean < desktop * 0.30,
+        "classic {desktop}, clean {clean}"
+    );
+
+    let sibilant = Plan {
+        phones: vec![Phone {
+            symbol: "S".into(),
+            start: 0.0,
+            end: 0.10,
+        }],
+        duration: 0.10,
+        ..Plan::default()
+    };
+    let voice = Voice {
+        breath: 0.73,
+        ..Voice::robot()
+    };
+    let clean_s = render_clean(&sibilant, voice, 48_000, SpeechArticulation::Classic).unwrap();
+    assert_eq!(
+        clean_s.samples,
+        render(&sibilant, voice, 48_000).unwrap().samples
+    );
+}
+
+#[test]
+fn expressive_dialogue_selects_contextual_forms_and_preserves_overrides() {
+    let mut pronunciations = Pronunciations::default();
+    let voice = Voice::default();
+    let options = SpeechPlanOptions {
+        timing: SpeechTiming::Contextual,
+        ..SpeechPlanOptions::default()
+    };
+    let text = "I will record the answer. The record has to stay.";
+    let performance = plan_expressive_speech(text, voice, &pronunciations, options).unwrap();
+    let phones = |plan: &Plan, index: usize| {
+        let cue = &plan.cues[index];
+        plan.phones
+            .iter()
+            .filter(|phone| phone.start >= cue.start && phone.end <= cue.end)
+            .map(|phone| phone.symbol.clone())
+            .collect::<Vec<_>>()
+    };
+    let plan = performance.plan();
+    assert_eq!(&phones(plan, 2)[..2], ["R", "AX"]);
+    assert_eq!(phones(plan, 3), ["DH", "IY"]);
+    assert_eq!(&phones(plan, 6)[..2], ["R", "EH"]);
+    assert_ne!(phones(plan, 8), ["T", "UW"]);
+    let audio =
+        render_performance(&performance, voice, 24_000, SpeechArticulation::Connected).unwrap();
+    assert!(audio.samples.iter().all(|sample| sample.is_finite()));
+
+    pronunciations.insert("record", "R IY1 K ER0 D").unwrap();
+    let custom = plan_expressive_speech(text, voice, &pronunciations, options).unwrap();
+    assert_eq!(phones(custom.plan(), 2), ["R", "IY", "K", "ER", "D"]);
+    assert_eq!(phones(custom.plan(), 6), ["R", "IY", "K", "ER", "D"]);
+}
+
+#[test]
+fn expressive_song_fits_consonants_around_the_original_score() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/examples/stay-with-me.musicxml"
+    );
+    let options = SongOptions::default();
+    let pronunciations = Pronunciations::default();
+    let classic = plan_song(path, &options, &pronunciations).unwrap();
+    let expressive = plan_expressive_song(path, &options, &pronunciations).unwrap();
+    assert_eq!(expressive.plan().cues, classic.cues);
+    assert_eq!(expressive.plan().pitch, classic.pitch);
+    let vowel = expressive
+        .plan()
+        .phones
+        .iter()
+        .find(|phone| phone.symbol == "EY")
+        .unwrap();
+    assert!((vowel.start - expressive.plan().cues[0].start).abs() < 1e-9);
+    let voice = Voice {
+        vibrato_cents: 28.0,
+        ..Voice::default()
+    };
+    let audio =
+        render_performance(&expressive, voice, 16_000, SpeechArticulation::Connected).unwrap();
+    assert_eq!(audio.samples.len(), 76_800);
+    assert!(audio.samples.iter().all(|sample| sample.is_finite()));
 }
 
 #[test]

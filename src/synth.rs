@@ -1,7 +1,7 @@
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 use std::io::Write;
 
-use crate::{Cue, PHONE_SYMBOLS, PHONE_VARIANTS, Phone, Plan, Result, invalid};
+use crate::{Cue, PHONE_SYMBOLS, PHONE_VARIANTS, Performance, Phone, Plan, Result, invalid};
 
 /// Independent source pitch and vocal-tract controls. Speech pitch is also
 /// the fallback for custom plans without pitch targets. Score pitch is absolute.
@@ -15,8 +15,8 @@ pub struct Voice {
     pub jitter_cents: f64,
     pub vibrato_cents: f64,
     pub vibrato_hz: f64,
-    /// Output peak level. Renders are normalized to a peak of 1.12 × gain
-    /// and soft-limited above 0.75.
+    /// Output gain. Classic renders peak-normalize before soft limiting.
+    /// Expressive renders apply a fixed scale to preserve level differences.
     pub gain: f64,
 }
 
@@ -281,12 +281,48 @@ pub fn render_with_articulation(
     sample_rate: u32,
     articulation: SpeechArticulation,
 ) -> Result<Audio> {
-    render_voiced(plan, voice, sample_rate, false, articulation)
+    render_voiced(plan, voice, sample_rate, false, articulation, false, None)
+}
+
+/// Render dialogue with a smoother glottal closure and quieter breath signal.
+pub fn render_clean(
+    plan: &Plan,
+    voice: Voice,
+    sample_rate: u32,
+    articulation: SpeechArticulation,
+) -> Result<Audio> {
+    render_voiced(plan, voice, sample_rate, false, articulation, true, None)
+}
+
+/// Render a dialogue or score performance with its expression tracks.
+pub fn render_performance(
+    performance: &Performance,
+    voice: Voice,
+    sample_rate: u32,
+    articulation: SpeechArticulation,
+) -> Result<Audio> {
+    render_voiced(
+        performance.plan(),
+        voice,
+        sample_rate,
+        performance.notes.is_some(),
+        articulation,
+        true,
+        Some(performance),
+    )
 }
 
 /// Render a sung plan with delayed vibrato, a singer's formant and less breath.
 pub fn render_singing(plan: &Plan, voice: Voice, sample_rate: u32) -> Result<Audio> {
-    render_voiced(plan, voice, sample_rate, true, SpeechArticulation::Classic)
+    render_voiced(
+        plan,
+        voice,
+        sample_rate,
+        true,
+        SpeechArticulation::Classic,
+        false,
+        None,
+    )
 }
 
 /// Klatt-style resonator with unity gain at 0 Hz. In series, these give each
@@ -381,8 +417,14 @@ impl Anticipation {
         })
     }
 
-    fn progress(&self, remaining: f64) -> f64 {
-        smooth(1.0 - remaining / self.seconds)
+    fn progress(&self, remaining: f64, expressive: bool) -> f64 {
+        let fraction = (1.0 - remaining / self.seconds).clamp(0.0, 1.0);
+        if expressive && fraction > 0.0 {
+            let t = 4.5 * fraction;
+            (1.0 - (1.0 + t) * (-t).exp()) / 0.938900519
+        } else {
+            smooth(fraction)
+        }
     }
 }
 
@@ -392,6 +434,8 @@ fn render_voiced(
     sample_rate: u32,
     singing: bool,
     articulation: SpeechArticulation,
+    clean: bool,
+    performance: Option<&Performance>,
 ) -> Result<Audio> {
     validate(plan, voice, sample_rate)?;
     let rate = f64::from(sample_rate);
@@ -411,9 +455,18 @@ fn render_voiced(
     let follow = |seconds: f64| 1.0 - (-1.0 / (seconds * rate)).exp();
     let formant_follow = follow(0.012);
     let glide_follow = follow(0.008);
+    let gesture_follow = [follow(0.009), follow(0.012), follow(0.016)];
     let nasal_follow = follow(0.018);
     let pitch_follow = follow(0.015);
-    let breath_smoothing = 1.0 - (-TAU * 1400.0 / rate).exp();
+    let expressive = performance.is_some();
+    let breath_cutoff = if clean { 900.0 } else { 1400.0 };
+    let breath_smoothing = 1.0 - (-TAU * breath_cutoff / rate).exp();
+    let aspiration_follow = 1.0 - (-TAU * 2600.0 / rate).exp();
+    let breath_level = if clean {
+        voice.breath / (1.0 + 2.1 * voice.breath)
+    } else {
+        voice.breath
+    };
 
     // Vocal tract state carries across phone boundaries within a phrase.
     let mut tract = [Pole::default(); 6];
@@ -422,6 +475,12 @@ fn render_voiced(
     let mut formants = [0.0; 3];
     let mut zero_hz = NASAL_POLE;
     let mut breath = 0.0;
+    let mut breath_low = 0.0;
+    let mut aspirate_low = 0.0;
+    let mut intermediate_formants = [0.0; 3];
+    let mut intermediate_nasal = NASAL_POLE;
+    let mut note_index = 0;
+    let mut dynamic_index = 0;
     // Glottal source state.
     let mut phase = 0.0;
     let mut previous_flow = 0.0;
@@ -485,9 +544,11 @@ fn render_voiced(
         let mut shape = profile(&phone.symbol);
         let w_vowel = next.filter(|following| phone.symbol == "W" && following.vowel);
         let phone_formant_follow = if w_vowel.is_some() {
-            glide_follow
+            [glide_follow; 3]
+        } else if expressive {
+            gesture_follow
         } else {
-            formant_follow
+            [formant_follow; 3]
         };
         if let Some(vowel) = w_vowel {
             // Release lip rounding during W itself, into the vowel it leads to.
@@ -496,7 +557,14 @@ fn render_voiced(
             }
         }
         let bilabial_stop = phone.symbol == "B";
-        let prevoiced_b = bilabial_stop && previous.is_some_and(|profile| profile.voice > 0.0);
+        let closed_voiced_stop =
+            bilabial_stop || (expressive && matches!(phone.symbol.as_str(), "D" | "G"));
+        let prevoiced_stop =
+            closed_voiced_stop && previous.is_some_and(|profile| profile.voice > 0.0);
+        let accent = performance
+            .and_then(|p| p.accents.get(index))
+            .copied()
+            .unwrap_or(0.0);
         // H is aspiration shaped by the vocal tract of the following sound.
         if shape.aspiration > 0.0
             && let Some(following) = next
@@ -521,7 +589,11 @@ fn render_voiced(
             } else {
                 NASAL_POLE
             };
+            intermediate_formants = formants;
+            intermediate_nasal = zero_hz;
             breath = 0.0;
+            breath_low = 0.0;
+            aspirate_low = 0.0;
             previous_flow = 0.0;
             source_low = 0.0;
             smoothed_hz = 0.0;
@@ -530,6 +602,7 @@ fn render_voiced(
         // leave energy behind a stop closure.
         let mut turbulence = Resonator::default();
         let mut turbulence_skirt = Resonator::default();
+        let mut secondary_turbulence = Resonator::default();
         let duration = phone.end - phone.start;
         let connected = articulation == SpeechArticulation::Connected;
         let following = next_phone.zip(next);
@@ -550,10 +623,37 @@ fn render_voiced(
             shape.band *= lerp(0.78, 1.24, frontness);
         }
         let noise_center = shape.band * voice.formant_scale;
+        let secondary_center = noise_center
+            * if matches!(&*phone.symbol, "S" | "Z" | "SH" | "ZH") {
+                0.76
+            } else {
+                0.60
+            };
         let start = (phone.start * rate).round() as usize;
         let end = ((phone.end * rate).round() as usize).min(frames);
-        let voice_onset_time = 0.05_f64.min(duration * 0.4);
-        let stop_release_time = (if bilabial_stop { 0.008_f64 } else { 0.012 }).min(duration * 0.4);
+        let onset_limit: f64 = if expressive {
+            match prior_phone.map(|phone| phone.symbol.as_str()) {
+                Some("P") => 0.022,
+                Some("T") => 0.033,
+                Some("K") => 0.045,
+                _ => 0.025,
+            }
+        } else {
+            0.05
+        };
+        let voice_onset_time = onset_limit.min(duration * 0.4);
+        let stop_release_limit: f64 = if bilabial_stop {
+            0.008
+        } else if expressive {
+            match &*phone.symbol {
+                "P" => 0.008,
+                "T" | "D" => 0.010,
+                _ => 0.011,
+            }
+        } else {
+            0.012
+        };
+        let stop_release_time = stop_release_limit.min(duration * 0.4);
         for (frame, sample) in samples.iter_mut().enumerate().take(end).skip(start) {
             let time = frame as f64 / rate;
             let elapsed = (time - phone.start).max(0.0);
@@ -581,7 +681,21 @@ fn render_voiced(
             }
             smoothed_hz *= (target_hz / smoothed_hz).powf(pitch_follow);
             // Sung vibrato settles in once a note has been held for a moment.
-            let depth = if singing {
+            let depth = if let Some(notes) = performance.and_then(|p| p.notes.as_deref()) {
+                while note_index < notes.len() && time >= notes[note_index].end {
+                    note_index += 1;
+                }
+                notes
+                    .get(note_index)
+                    .filter(|note| time >= note.start)
+                    .map_or(0.0, |note| {
+                        let duration = note.end - note.start;
+                        let age = time - note.start;
+                        let delay = 0.12_f64.min(duration * 0.27);
+                        let release = smooth((note.end - time) / 0.065_f64.min(duration * 0.22));
+                        voice.vibrato_cents * smooth((age - delay) / 0.22) * release
+                    })
+            } else if singing {
                 voice.vibrato_cents * smooth((held - 0.12) / 0.3)
             } else {
                 voice.vibrato_cents
@@ -610,7 +724,12 @@ fn render_voiced(
             let flow = if phase < opening {
                 0.5 - 0.5 * (PI * phase / opening).cos()
             } else if phase < open_quotient {
-                (FRAC_PI_2 * (phase - opening) / (open_quotient - opening)).cos()
+                if clean {
+                    let close = (phase - opening) / (open_quotient - opening);
+                    0.5 + 0.5 * (PI * close).cos()
+                } else {
+                    (FRAC_PI_2 * (phase - opening) / (open_quotient - opening)).cos()
+                }
             } else {
                 0.0
             };
@@ -618,9 +737,28 @@ fn render_voiced(
             previous_flow = flow;
             // A high shelf lifts the source above about 1 kHz for presence.
             source_low += presence_follow * (slope - source_low);
-            let source = slope + presence * (slope - source_low);
+            let stress = if accent > 0.0 {
+                accent
+                    * smooth(elapsed / 0.045_f64.min(duration * 0.36))
+                    * smooth(remaining / 0.065_f64.min(duration * 0.42))
+            } else {
+                0.0
+            };
+            let source = slope + presence * (1.0 + 0.38 * stress) * (slope - source_low);
             let white = random();
             breath += breath_smoothing * (white - breath);
+            let breath = if clean {
+                breath_low += breath_smoothing * (breath - breath_low);
+                breath_low
+            } else {
+                breath
+            };
+            let aspirate = if expressive {
+                aspirate_low += aspiration_follow * (white - aspirate_low);
+                1.55 * aspirate_low
+            } else {
+                white
+            };
 
             let attack = smooth(elapsed / 0.010_f64.min(duration * 0.27));
             let release = smooth(remaining / 0.014_f64.min(duration * 0.27));
@@ -638,38 +776,48 @@ fn render_voiced(
             }
             let mut aspiration = shape.aspiration * attack * release;
             if aspirated {
-                let onset = smooth(elapsed / voice_onset_time);
+                let delay = if expressive {
+                    0.55 * voice_onset_time
+                } else {
+                    0.0
+                };
+                let onset = smooth((elapsed - delay) / (voice_onset_time - delay));
                 aspiration += 1.0 - onset;
                 voicing *= onset;
             }
             // During B, the closed lips block the oral path. Carry a weak
             // low-frequency voicing bar through closure after voiced sounds.
-            let oral_opening = if bilabial_stop {
+            let oral_opening = if closed_voiced_stop {
                 smooth(1.0 - remaining / stop_release_time)
             } else {
                 1.0
             };
-            let closure_voice = if prevoiced_b {
+            let closure_voice = if prevoiced_stop {
                 0.012 * (TAU * phase).sin() * attack * (1.0 - oral_opening)
             } else {
                 0.0
             };
             // Breath follows glottal opening and goes through the vocal tract.
             let excitation = oral_opening
-                * (voicing * (source + breath * flow * voice.breath * breath_gain)
-                    + aspiration * ASPIRATION * white);
+                * (voicing * (source + breath * flow * breath_level * breath_gain)
+                    + aspiration * ASPIRATION * aspirate);
 
             // Approach the next articulation during the end of the vowel.
             let progress = anticipation
                 .as_ref()
-                .map_or(0.0, |shift| shift.progress(remaining));
+                .map_or(0.0, |shift| shift.progress(remaining, expressive));
             for (band, formant) in formants.iter_mut().enumerate() {
                 let mut target = lerp(shape.first[band], shape.last[band], tail);
                 if let Some(shift) = &anticipation {
                     target = lerp(target, shift.formants[band], shift.mix[band] * progress);
                 }
-                let target = target * voice.formant_scale;
-                *formant += phone_formant_follow * (target - *formant);
+                let mut target = target * voice.formant_scale;
+                if expressive {
+                    let intermediate = &mut intermediate_formants[band];
+                    *intermediate += phone_formant_follow[band] * (target - *intermediate);
+                    target = *intermediate;
+                }
+                *formant += phone_formant_follow[band] * (target - *formant);
             }
             let mut zero_target = if shape.nasal > 0.0 {
                 shape.nasal * voice.formant_scale
@@ -684,6 +832,10 @@ fn render_voiced(
                     shift.nasal * voice.formant_scale,
                     0.8 * progress,
                 );
+            }
+            if expressive {
+                intermediate_nasal += nasal_follow * (zero_target - intermediate_nasal);
+                zero_target = intermediate_nasal;
             }
             zero_hz += nasal_follow * (zero_target - zero_hz);
             let mut tract_out = nasal_zero.next(excitation, zero_hz, 100.0, rate);
@@ -711,22 +863,35 @@ fn render_voiced(
                 let band = turbulence.next(white, noise_center, shape.noise_width, rate);
                 // A broader second stage suppresses the off-band fizz without
                 // squeezing the useful consonant band into a narrow peak.
-                let shaped =
+                let mut shaped =
                     turbulence_skirt.next(band, noise_center, shape.noise_width * 2.0, rate);
+                if expressive {
+                    let secondary = secondary_turbulence.next(
+                        white,
+                        secondary_center,
+                        shape.noise_width * 1.3,
+                        rate,
+                    );
+                    shaped = 0.78 * shaped + 0.13 * secondary;
+                }
                 noise = shape.noise * envelope * noise_gain * 1.7 * shaped;
                 // Voiced fricatives pulse with the glottal cycle.
-                if shape.voice > 0.0 && !bilabial_stop {
+                if shape.voice > 0.0 && !closed_voiced_stop {
                     noise *= 0.5 + 1.6 * flow;
                 }
             }
             // Fade the tract at the edges of a phrase so its ringing is not cut off.
             let edge = if previous.is_none() { attack } else { 1.0 }
                 * if next.is_none() { release } else { 1.0 };
-            *sample =
-                ((TRACT_GAIN * tract_out * oral_opening + closure_voice) * edge + noise) as f32;
+            let mut value = (TRACT_GAIN * tract_out * oral_opening + closure_voice) * edge + noise;
+            if let Some(performance) = performance {
+                let db = performance.dynamic_db(time, &mut dynamic_index);
+                value *= 10.0_f64.powf((3.2 * stress + db) / 20.0);
+            }
+            *sample = value as f32;
         }
     }
-    finish(&mut samples, voice.gain);
+    finish(&mut samples, voice.gain, expressive);
     Ok(Audio {
         sample_rate,
         samples,
@@ -736,12 +901,16 @@ fn render_voiced(
 
 /// Normalize the peak to the voice gain, then round off anything above a
 /// knee instead of clipping it.
-fn finish(samples: &mut [f32], gain: f64) {
+fn finish(samples: &mut [f32], gain: f64, calibrated: bool) {
     let peak = samples.iter().fold(0.0_f32, |peak, s| peak.max(s.abs()));
     if peak <= 0.0 || !peak.is_finite() {
         return;
     }
-    let scale = (gain * 1.12) as f32 / peak;
+    let scale = if calibrated {
+        (gain * 1.35) as f32
+    } else {
+        (gain * 1.12) as f32 / peak
+    };
     for sample in samples {
         let value = *sample * scale;
         let magnitude = value.abs();

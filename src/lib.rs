@@ -3,19 +3,22 @@
 mod english;
 mod guessing;
 mod musicxml;
+mod performance;
 mod prosody;
 mod synth;
 mod timing;
 mod timing_coefficients;
 
 pub use english::{
-    Pronunciations, SpeechPlanOptions, plan_speech, plan_speech_with_options,
-    plan_speech_with_prosody, pronounce,
+    Pronunciations, SpeechPlanOptions, plan_expressive_speech, plan_speech,
+    plan_speech_with_options, plan_speech_with_prosody, pronounce,
 };
-pub use musicxml::{SongLine, SongOptions, plan_song, song_lines};
+pub use musicxml::{SongLine, SongOptions, plan_expressive_song, plan_song, song_lines};
+pub use performance::Performance;
 pub use prosody::SpeechProsody;
 pub use synth::{
-    Audio, SpeechArticulation, Voice, render, render_singing, render_with_articulation, write_wav,
+    Audio, SpeechArticulation, Voice, render, render_clean, render_performance, render_singing,
+    render_with_articulation, write_wav,
 };
 pub use timing::SpeechTiming;
 

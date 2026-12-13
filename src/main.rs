@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use jtalk::{
     Pronunciations, Result, SongOptions, SpeechArticulation, SpeechPlanOptions, SpeechProsody,
-    SpeechTiming, Voice, plan_song, plan_speech_with_options, render_singing,
+    SpeechTiming, Voice, plan_expressive_song, plan_expressive_speech, plan_song,
+    plan_speech_with_options, render_clean, render_performance, render_singing,
     render_with_articulation, write_wav,
 };
 
@@ -34,14 +35,20 @@ enum Command {
         #[arg(long, default_value_t = 1.0)]
         speed: f64,
         /// Dialogue intonation planner.
-        #[arg(long, value_enum, default_value = "legacy")]
-        prosody: ProsodyMode,
+        #[arg(long, value_enum)]
+        prosody: Option<ProsodyMode>,
         /// Dialogue phone duration model.
-        #[arg(long, value_enum, default_value = "legacy")]
-        timing: TimingMode,
+        #[arg(long, value_enum)]
+        timing: Option<TimingMode>,
         /// Acoustic treatment of neighbouring phones.
-        #[arg(long, value_enum, default_value = "classic")]
-        articulation: ArticulationMode,
+        #[arg(long, value_enum)]
+        articulation: Option<ArticulationMode>,
+        /// Contextual pronunciation, coordinated stress and a cleaner source.
+        #[arg(long)]
+        expressive: bool,
+        /// Quieter breath and smoother voicing with the selected dialogue plan.
+        #[arg(long)]
+        clean: bool,
     },
     /// Sing embedded lyrics from a MusicXML or MXL score.
     Sing {
@@ -56,6 +63,9 @@ enum Command {
         staff: Option<String>,
         #[arg(long)]
         bpm: Option<f64>,
+        /// Fitted phone timing, score dynamics and note-aware vibrato.
+        #[arg(long)]
+        expressive: bool,
     },
 }
 
@@ -107,7 +117,7 @@ struct Output {
     vibrato: Option<f64>,
     #[arg(long, global = true)]
     vibrato_hz: Option<f64>,
-    /// Output peak level; 0.8 peaks near -1 dBFS
+    /// Output gain; classic renders peak-normalize near -1 dBFS at 0.8
     #[arg(long, global = true)]
     gain: Option<f64>,
     /// Text file with one "word PHONE PHONE ..." override per line.
@@ -161,16 +171,30 @@ fn run(cli: Cli) -> Result<()> {
             prosody,
             timing,
             articulation,
+            expressive,
+            clean,
         } => {
-            let prosody = match prosody {
+            let prosody = match prosody.unwrap_or(if expressive {
+                ProsodyMode::Preview
+            } else {
+                ProsodyMode::Legacy
+            }) {
                 ProsodyMode::Legacy => SpeechProsody::Legacy,
                 ProsodyMode::Preview => SpeechProsody::Preview,
             };
-            let timing = match timing {
+            let timing = match timing.unwrap_or(if expressive {
+                TimingMode::Contextual
+            } else {
+                TimingMode::Legacy
+            }) {
                 TimingMode::Legacy => SpeechTiming::Legacy,
                 TimingMode::Contextual => SpeechTiming::Contextual,
             };
-            let articulation = match articulation {
+            let articulation = match articulation.unwrap_or(if expressive {
+                ArticulationMode::Connected
+            } else {
+                ArticulationMode::Classic
+            }) {
                 ArticulationMode::Classic => SpeechArticulation::Classic,
                 ArticulationMode::Connected => SpeechArticulation::Connected,
             };
@@ -179,8 +203,17 @@ fn run(cli: Cli) -> Result<()> {
                 prosody,
                 timing,
             };
-            let plan = plan_speech_with_options(&text, voice, &pronunciations, options)?;
-            render_with_articulation(&plan, voice, settings.sample_rate, articulation)?
+            if expressive {
+                let performance = plan_expressive_speech(&text, voice, &pronunciations, options)?;
+                render_performance(&performance, voice, settings.sample_rate, articulation)?
+            } else {
+                let plan = plan_speech_with_options(&text, voice, &pronunciations, options)?;
+                if clean {
+                    render_clean(&plan, voice, settings.sample_rate, articulation)?
+                } else {
+                    render_with_articulation(&plan, voice, settings.sample_rate, articulation)?
+                }
+            }
         }
         Command::Sing {
             score,
@@ -189,6 +222,7 @@ fn run(cli: Cli) -> Result<()> {
             voice: score_voice,
             staff,
             bpm,
+            expressive,
         } => {
             let options = SongOptions {
                 part,
@@ -197,8 +231,28 @@ fn run(cli: Cli) -> Result<()> {
                 staff,
                 default_bpm: bpm,
             };
-            let plan = plan_song(score, &options, &pronunciations)?;
-            render_singing(&plan, voice, settings.sample_rate)?
+            if expressive {
+                let voice = if settings.vibrato.is_none()
+                    && !matches!(settings.preset, Some(Preset::Robot))
+                {
+                    Voice {
+                        vibrato_cents: 28.0,
+                        ..voice
+                    }
+                } else {
+                    voice
+                };
+                let performance = plan_expressive_song(score, &options, &pronunciations)?;
+                render_performance(
+                    &performance,
+                    voice,
+                    settings.sample_rate,
+                    SpeechArticulation::Connected,
+                )?
+            } else {
+                let plan = plan_song(score, &options, &pronunciations)?;
+                render_singing(&plan, voice, settings.sample_rate)?
+            }
         }
     };
     if settings.output == Path::new("-") {
