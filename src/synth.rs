@@ -563,6 +563,8 @@ fn render_voiced(
     let expressive = performance.is_some();
     let clean = options.clean || expressive;
     let clean_dialogue = clean && !singing;
+    // The preferred listening sample puts dialogue turbulence at -18 dB.
+    let consonant_gain = if singing { 1.0 } else { 0.125_892_541_179_417 };
     let mut word_ends = Vec::new();
     if clean_dialogue {
         word_ends.extend(
@@ -1054,8 +1056,9 @@ fn render_voiced(
             } else {
                 1.0
             };
-            let mut value =
-                (TRACT_GAIN * tract_out * oral_opening * oral_exit + closure_voice) * edge + noise;
+            let mut value = (TRACT_GAIN * tract_out * oral_opening * oral_exit + closure_voice)
+                * edge
+                + consonant_gain * noise;
             if let Some(performance) = performance {
                 let db = performance.dynamic_db(time, &mut dynamic_index);
                 value *= 10.0_f64.powf((3.2 * stress + db) / 20.0);

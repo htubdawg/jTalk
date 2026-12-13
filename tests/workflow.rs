@@ -652,7 +652,7 @@ fn each_reference_phone_can_be_rendered() {
 }
 
 #[test]
-fn stay_has_a_soft_s_and_a_short_t_release() {
+fn quiet_dialogue_keeps_the_s_and_t_release_in_stay() {
     let plan = Plan {
         phones: [("S", 0.0, 0.075), ("T", 0.075, 0.135), ("EY", 0.135, 0.36)]
             .into_iter()
@@ -678,13 +678,13 @@ fn stay_has_a_soft_s_and_a_short_t_release() {
         let s_middle = rms(0.028, 0.047);
         let t_release = rms(0.123, 0.135);
         assert!(
-            (0.1..0.7).contains(&(s_middle / vowel)),
+            (0.01..0.04).contains(&(s_middle / vowel)),
             "{rate} Hz: S center {s_middle}, vowel {vowel}"
         );
         assert!(rms(0.054, 0.070) < 0.65 * s_middle);
         assert_eq!(rms(0.075, 0.123), 0.0, "{rate} Hz: T closure");
         assert!(
-            (0.08..0.6).contains(&(t_release / vowel)),
+            (0.01..0.08).contains(&(t_release / vowel)),
             "{rate} Hz: T {t_release}, vowel {vowel}"
         );
     }

@@ -12,7 +12,7 @@ brief releases.
 
 | Starts at | Consonant noise |
 | --- | --- |
-| 0:00.00 | Current level |
+| 0:00.00 | Previous dialogue level |
 | 0:06.80 | 12 dB lower |
 | 0:13.60 | 18 dB lower |
 | 0:20.40 | Muted |
@@ -21,6 +21,12 @@ The 12 and 18 dB trials reduced 4–8 kHz energy in the rendered
 excerpt by 11.8 and 17.3 dB respectively. Overall RMS level changed
 by about 0.01 dB. The control was byte-identical to the revised
 desktop-settings render before level matching.
+
+The listener selected the 18 dB reduction at 13.60 seconds. Dialogue
+now applies that gain to the consonant-noise layer in classic, clean,
+and expressive speech. This includes the short stop bursts. A render
+using the desktop settings matched the selected clip sample for
+sample. Singing continues to use its own consonant balance.
 
 ## Listening control with generated noise off
 
