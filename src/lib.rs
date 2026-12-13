@@ -3,6 +3,7 @@
 mod english;
 mod guessing;
 mod musicxml;
+mod prosody;
 mod synth;
 
 pub use english::{Pronunciations, plan_speech, pronounce};

@@ -5,9 +5,8 @@ use std::sync::LazyLock;
 
 use flate2::read::GzDecoder;
 
-use crate::{
-    Cue, PHONE_SYMBOLS, PHONE_VARIANTS, Phone, Pitch, Plan, Result, Voice, guessing, invalid,
-};
+use crate::prosody::append_legacy_pitch;
+use crate::{Cue, PHONE_SYMBOLS, PHONE_VARIANTS, Phone, Plan, Result, Voice, guessing, invalid};
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Sound {
@@ -328,9 +327,7 @@ const FUNCTION_WORDS: &[&str] = &[
     "would", "you", "your",
 ];
 
-/// Lay out one phrase. Pitch falls gently across the phrase, stressed
-/// syllables of content words carry accents, and the last syllable before
-/// a pause is lengthened. Statements fall at the end; questions rise.
+/// Schedule the phones and word cues, then plan pitch over the resulting timing.
 fn add_phrase(
     plan: &mut Plan,
     phrase: &[(&str, Vec<Sound>)],
@@ -339,7 +336,6 @@ fn add_phrase(
     speed: f64,
 ) {
     let phrase_start = plan.duration;
-    let excited = if punctuation == '!' { 1.10 } else { 1.0 };
     let mut nuclei = Vec::new();
     for (i, (word, sounds)) in phrase.iter().enumerate() {
         let start = plan.duration;
@@ -386,34 +382,13 @@ fn add_phrase(
         // Words within a phrase join without a pause, as in connected speech.
         plan.duration = cursor;
     }
-    let phrase_end = plan.duration;
-    let length = (phrase_end - phrase_start).max(1e-6);
-    let baseline = |time: f64| hz * excited * (1.08 - 0.18 * (time - phrase_start) / length);
-    let question = punctuation == '?';
-    let last_accent = nuclei.iter().rposition(|&(_, accent)| accent >= 1.0);
-    let mut points = vec![(phrase_start, baseline(phrase_start) * 0.97)];
-    for (n, &(time, accent)) in nuclei.iter().enumerate() {
-        let lift = if question && n + 1 == nuclei.len() {
-            // A question dips on its last syllable before rising.
-            -0.05
-        } else if Some(n) == last_accent {
-            0.20 * excited
-        } else {
-            0.12 * accent * excited
-        };
-        points.push((time, baseline(time) * (1.0 + lift)));
-    }
-    let ending = match punctuation {
-        '?' => 1.32,
-        ',' | ';' | ':' | '—' => 1.02,
-        _ => 0.86,
-    };
-    points.push((phrase_end, baseline(phrase_end) * ending));
-    for (time, hz) in points {
-        if plan.pitch.last().is_none_or(|last| time > last.time) {
-            plan.pitch.push(Pitch { time, hz });
-        }
-    }
+    append_legacy_pitch(
+        &mut plan.pitch,
+        phrase_start..plan.duration,
+        &nuclei,
+        punctuation,
+        hz,
+    );
     plan.duration += match punctuation {
         '.' | '?' | '!' => 0.20,
         ',' | ';' | ':' | '—' => 0.11,
