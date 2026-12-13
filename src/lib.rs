@@ -1,5 +1,6 @@
 //! Procedural English speech and scored singing with a shared formant renderer.
 
+mod decimate;
 mod english;
 mod guessing;
 mod musicxml;
@@ -17,8 +18,8 @@ pub use musicxml::{SongLine, SongOptions, plan_expressive_song, plan_song, song_
 pub use performance::Performance;
 pub use prosody::SpeechProsody;
 pub use synth::{
-    Audio, SpeechArticulation, Voice, render, render_clean, render_performance, render_singing,
-    render_with_articulation, write_wav,
+    Audio, RenderInput, RenderOptions, SpeechArticulation, Voice, render, render_clean,
+    render_performance, render_singing, render_with_articulation, render_with_options, write_wav,
 };
 pub use timing::SpeechTiming;
 

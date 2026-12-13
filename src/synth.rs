@@ -1,6 +1,7 @@
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 use std::io::Write;
 
+use crate::decimate::decimate_twofold;
 use crate::{Cue, PHONE_SYMBOLS, PHONE_VARIANTS, Performance, Phone, Plan, Result, invalid};
 
 /// Independent source pitch and vocal-tract controls. Speech pitch is also
@@ -281,7 +282,15 @@ pub fn render_with_articulation(
     sample_rate: u32,
     articulation: SpeechArticulation,
 ) -> Result<Audio> {
-    render_voiced(plan, voice, sample_rate, false, articulation, false, None)
+    render_with_options(
+        RenderInput::Speech(plan),
+        voice,
+        sample_rate,
+        RenderOptions {
+            articulation,
+            ..RenderOptions::default()
+        },
+    )
 }
 
 /// Render dialogue with quieter breath and less high-frequency noise.
@@ -291,7 +300,16 @@ pub fn render_clean(
     sample_rate: u32,
     articulation: SpeechArticulation,
 ) -> Result<Audio> {
-    render_voiced(plan, voice, sample_rate, false, articulation, true, None)
+    render_with_options(
+        RenderInput::Speech(plan),
+        voice,
+        sample_rate,
+        RenderOptions {
+            articulation,
+            clean: true,
+            oversample: false,
+        },
+    )
 }
 
 /// Render a dialogue or score performance with its expression tracks.
@@ -301,28 +319,85 @@ pub fn render_performance(
     sample_rate: u32,
     articulation: SpeechArticulation,
 ) -> Result<Audio> {
-    render_voiced(
-        performance.plan(),
+    render_with_options(
+        RenderInput::Performance(performance),
         voice,
         sample_rate,
-        performance.notes.is_some(),
-        articulation,
-        true,
-        Some(performance),
+        RenderOptions {
+            articulation,
+            ..RenderOptions::default()
+        },
     )
 }
 
 /// Render a sung plan with delayed vibrato, a singer's formant and less breath.
 pub fn render_singing(plan: &Plan, voice: Voice, sample_rate: u32) -> Result<Audio> {
-    render_voiced(
-        plan,
+    render_with_options(
+        RenderInput::Singing(plan),
         voice,
         sample_rate,
-        true,
-        SpeechArticulation::Classic,
-        false,
-        None,
+        RenderOptions::default(),
     )
+}
+
+/// The plan and acoustic mode to render.
+pub enum RenderInput<'a> {
+    Speech(&'a Plan),
+    Singing(&'a Plan),
+    Performance(&'a Performance),
+}
+
+/// Acoustic controls shared by dialogue and singing.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct RenderOptions {
+    pub articulation: SpeechArticulation,
+    pub clean: bool,
+    /// Run the renderer at twice the output rate, then low-pass and decimate.
+    pub oversample: bool,
+}
+
+/// Render at the requested output rate, with optional twofold oversampling.
+pub fn render_with_options(
+    input: RenderInput<'_>,
+    voice: Voice,
+    sample_rate: u32,
+    options: RenderOptions,
+) -> Result<Audio> {
+    let (plan, singing, performance) = match input {
+        RenderInput::Speech(plan) => (plan, false, None),
+        RenderInput::Singing(plan) => (plan, true, None),
+        RenderInput::Performance(performance) => (
+            performance.plan(),
+            performance.notes.is_some(),
+            Some(performance),
+        ),
+    };
+    validate(plan, voice, sample_rate)?;
+    let render_rate = if options.oversample {
+        sample_rate * 2
+    } else {
+        sample_rate
+    };
+    let mut samples = render_voiced(plan, voice, render_rate, singing, options, performance)?;
+    if options.oversample {
+        let output_frames = (plan.duration * f64::from(sample_rate)).round() as usize;
+        samples = decimate_twofold(&samples, output_frames);
+        // Band-limiting a transient can overshoot its input peak. Apply
+        // linear attenuation only if that would exceed the PCM range.
+        let peak = samples
+            .iter()
+            .fold(1.0_f32, |peak, sample| peak.max(sample.abs()));
+        if peak > 1.0 {
+            for sample in &mut samples {
+                *sample /= peak;
+            }
+        }
+    }
+    Ok(Audio {
+        sample_rate,
+        samples,
+        cues: plan.cues.clone(),
+    })
 }
 
 /// Klatt-style resonator with unity gain at 0 Hz. In series, these give each
@@ -433,11 +508,9 @@ fn render_voiced(
     voice: Voice,
     sample_rate: u32,
     singing: bool,
-    articulation: SpeechArticulation,
-    clean: bool,
+    options: RenderOptions,
     performance: Option<&Performance>,
-) -> Result<Audio> {
-    validate(plan, voice, sample_rate)?;
+) -> Result<Vec<f32>> {
     let rate = f64::from(sample_rate);
     let frames = (plan.duration * rate).round() as usize;
     // Bound the in-memory API to a practical allocation.
@@ -459,6 +532,7 @@ fn render_voiced(
     let nasal_follow = follow(0.018);
     let pitch_follow = follow(0.015);
     let expressive = performance.is_some();
+    let clean = options.clean || expressive;
     let breath_cutoff = if clean { 900.0 } else { 1400.0 };
     let breath_smoothing = 1.0 - (-TAU * breath_cutoff / rate).exp();
     let aspiration_follow = 1.0 - (-TAU * 2600.0 / rate).exp();
@@ -601,7 +675,7 @@ fn render_voiced(
         let mut secondary_turbulence = Resonator::default();
         let mut frication_low = 0.0;
         let duration = phone.end - phone.start;
-        let connected = articulation == SpeechArticulation::Connected;
+        let connected = options.articulation == SpeechArticulation::Connected;
         let following = next_phone.zip(next);
         let anticipation = if connected && shape.vowel {
             following
@@ -883,11 +957,7 @@ fn render_voiced(
         }
     }
     finish(&mut samples, voice.gain, expressive);
-    Ok(Audio {
-        sample_rate,
-        samples,
-        cues: plan.cues.clone(),
-    })
+    Ok(samples)
 }
 
 /// Normalize the peak to the voice gain, then round off anything above a

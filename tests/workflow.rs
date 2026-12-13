@@ -1,10 +1,95 @@
 use jtalk::{
-    PHONE_SYMBOLS, PHONE_VARIANTS, Phone, Plan, Pronunciations, SongOptions, SpeechArticulation,
-    SpeechPlanOptions, SpeechProsody, SpeechTiming, Voice, plan_expressive_song,
-    plan_expressive_speech, plan_song, plan_speech, plan_speech_with_options,
-    plan_speech_with_prosody, pronounce, render, render_clean, render_performance, render_singing,
-    render_with_articulation, song_lines, write_wav,
+    Cue, PHONE_SYMBOLS, PHONE_VARIANTS, Phone, Pitch, Plan, Pronunciations, RenderInput,
+    RenderOptions, SongOptions, SpeechArticulation, SpeechPlanOptions, SpeechProsody, SpeechTiming,
+    Voice, plan_expressive_song, plan_expressive_speech, plan_song, plan_speech,
+    plan_speech_with_options, plan_speech_with_prosody, pronounce, render, render_clean,
+    render_performance, render_singing, render_with_articulation, render_with_options, song_lines,
+    write_wav,
 };
+
+#[test]
+fn oversampling_reduces_foldback_without_moving_cues() {
+    let rate = 24_000;
+    let plan = Plan {
+        phones: vec![Phone {
+            symbol: "IY".into(),
+            start: 0.0,
+            end: 1.33125,
+        }],
+        cues: vec![Cue {
+            text: "ee".into(),
+            start: 0.0,
+            end: 1.33125,
+        }],
+        duration: 1.33125,
+        ..Plan::default()
+    };
+    let voice = Voice {
+        speech_hz: 517.0,
+        gain: 0.35,
+        ..Voice::robot()
+    };
+    let direct = render(&plan, voice, rate).unwrap();
+    let filtered = render_with_options(
+        RenderInput::Speech(&plan),
+        voice,
+        rate,
+        RenderOptions {
+            oversample: true,
+            ..RenderOptions::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(filtered.samples.len(), direct.samples.len());
+    assert_eq!(filtered.cues, plan.cues);
+    assert_eq!(filtered.sample_rate, rate);
+    let alias_ratio = |audio: &[f32]| {
+        let power = |hz: f64| {
+            let angle = std::f64::consts::TAU * hz / f64::from(rate);
+            let (sine, cosine) = audio[4800..28_800].iter().enumerate().fold(
+                (0.0, 0.0),
+                |(s, c), (index, sample)| {
+                    let (sin, cos) = (angle * index as f64).sin_cos();
+                    (s + f64::from(*sample) * sin, c + f64::from(*sample) * cos)
+                },
+            );
+            sine * sine + cosine * cosine
+        };
+        // Harmonics 41 and 42 fold back to 2803 and 2286 Hz at 24 kHz.
+        (power(2803.0) + power(2286.0)) / power(2068.0)
+    };
+    assert!(alias_ratio(&filtered.samples) < alias_ratio(&direct.samples) * 0.25);
+}
+
+#[test]
+fn oversampling_validates_pitch_at_the_output_rate() {
+    let mut plan = Plan {
+        pitch: vec![Pitch {
+            time: 0.0,
+            hz: 10_000.0,
+        }],
+        duration: 0.005,
+        ..Plan::default()
+    };
+    let options = RenderOptions {
+        oversample: true,
+        ..RenderOptions::default()
+    };
+    assert!(
+        render_with_options(RenderInput::Singing(&plan), Voice::robot(), 24_000, options).is_err()
+    );
+    plan.pitch.clear();
+    let audio = render_with_options(
+        RenderInput::Singing(&plan),
+        Voice::robot(),
+        192_000,
+        options,
+    )
+    .unwrap();
+    assert_eq!(audio.sample_rate, 192_000);
+    assert_eq!(audio.samples.len(), 960);
+    assert!(audio.samples.iter().all(|&sample| sample == 0.0));
+}
 
 #[test]
 fn musicxml_melisma_is_one_syllable_with_three_pitches() {

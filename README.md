@@ -72,6 +72,10 @@ Use `speak --expressive` for contextual word pronunciations and stress-driven
 voice controls, or `sing --expressive` for fitted lyric timing and MusicXML
 dynamics. See the [performance preview](docs/expressive-preview.md).
 
+Add `--oversample` to `speak` or `sing` to render at twice the WAV rate
+internally and filter before downsampling. See the
+[oversampling comparison](docs/oversampling.md).
+
 ## Prepare a vocal score
 
 1. Enter a single vocal melody with lyrics attached to its notes in MuseScore

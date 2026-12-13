@@ -7,10 +7,9 @@ use std::path::{Path, PathBuf};
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use jtalk::{
-    Pronunciations, Result, SongOptions, SpeechArticulation, SpeechPlanOptions, SpeechProsody,
-    SpeechTiming, Voice, plan_expressive_song, plan_expressive_speech, plan_song,
-    plan_speech_with_options, render_clean, render_performance, render_singing,
-    render_with_articulation, write_wav,
+    Pronunciations, RenderInput, RenderOptions, Result, SongOptions, SpeechArticulation,
+    SpeechPlanOptions, SpeechProsody, SpeechTiming, Voice, plan_expressive_song,
+    plan_expressive_speech, plan_song, plan_speech_with_options, render_with_options, write_wav,
 };
 
 #[derive(Parser)]
@@ -49,6 +48,9 @@ enum Command {
         /// Quieter breath and smoother voicing with the selected dialogue plan.
         #[arg(long)]
         clean: bool,
+        /// Render internally at twice the WAV sample rate.
+        #[arg(long)]
+        oversample: bool,
     },
     /// Sing embedded lyrics from a MusicXML or MXL score.
     Sing {
@@ -66,6 +68,9 @@ enum Command {
         /// Fitted phone timing, score dynamics and note-aware vibrato.
         #[arg(long)]
         expressive: bool,
+        /// Render internally at twice the WAV sample rate.
+        #[arg(long)]
+        oversample: bool,
     },
 }
 
@@ -173,6 +178,7 @@ fn run(cli: Cli) -> Result<()> {
             articulation,
             expressive,
             clean,
+            oversample,
         } => {
             let prosody = match prosody.unwrap_or(if expressive {
                 ProsodyMode::Preview
@@ -203,16 +209,27 @@ fn run(cli: Cli) -> Result<()> {
                 prosody,
                 timing,
             };
+            let render_options = RenderOptions {
+                articulation,
+                clean,
+                oversample,
+            };
             if expressive {
                 let performance = plan_expressive_speech(&text, voice, &pronunciations, options)?;
-                render_performance(&performance, voice, settings.sample_rate, articulation)?
+                render_with_options(
+                    RenderInput::Performance(&performance),
+                    voice,
+                    settings.sample_rate,
+                    render_options,
+                )?
             } else {
                 let plan = plan_speech_with_options(&text, voice, &pronunciations, options)?;
-                if clean {
-                    render_clean(&plan, voice, settings.sample_rate, articulation)?
-                } else {
-                    render_with_articulation(&plan, voice, settings.sample_rate, articulation)?
-                }
+                render_with_options(
+                    RenderInput::Speech(&plan),
+                    voice,
+                    settings.sample_rate,
+                    render_options,
+                )?
             }
         }
         Command::Sing {
@@ -223,6 +240,7 @@ fn run(cli: Cli) -> Result<()> {
             staff,
             bpm,
             expressive,
+            oversample,
         } => {
             let options = SongOptions {
                 part,
@@ -243,15 +261,27 @@ fn run(cli: Cli) -> Result<()> {
                     voice
                 };
                 let performance = plan_expressive_song(score, &options, &pronunciations)?;
-                render_performance(
-                    &performance,
+                render_with_options(
+                    RenderInput::Performance(&performance),
                     voice,
                     settings.sample_rate,
-                    SpeechArticulation::Connected,
+                    RenderOptions {
+                        articulation: SpeechArticulation::Connected,
+                        oversample,
+                        ..RenderOptions::default()
+                    },
                 )?
             } else {
                 let plan = plan_song(score, &options, &pronunciations)?;
-                render_singing(&plan, voice, settings.sample_rate)?
+                render_with_options(
+                    RenderInput::Singing(&plan),
+                    voice,
+                    settings.sample_rate,
+                    RenderOptions {
+                        oversample,
+                        ..RenderOptions::default()
+                    },
+                )?
             }
         }
     };
