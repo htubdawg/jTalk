@@ -1,5 +1,21 @@
 # Investigating the static in jTalk dialogue
 
+## Listening control with generated noise off
+
+The [noise-off comparison](../downloads/jTalk-noise-off-ab.wav) starts
+with the current desktop-settings render. At **12.84 seconds**, the
+same phrase repeats with breath, aspiration, and consonant turbulence
+muted. The underlying pitch, timing, vibration of the simulated vocal
+folds, and output gain are shared. Output in the 4–8 kHz band dropped
+28.5 dB, and overall RMS level changed by 0.03 dB.
+
+This is a listening control. Missing or quiet consonants such as S
+and F are expected in the second half. If the reported static stays
+audible on vowels in that half, the next comparison can isolate
+pitch and volume fluctuations in the simulated vocal-fold vibration.
+If the static disappears, the three muted sources can be restored
+one at a time using the same gain and timing.
+
 ## Follow-up on desktop breath and closure clicks
 
 Listening feedback on the S/Z trial below reported added high-pitched
