@@ -758,29 +758,27 @@ fn render_voiced(
                 TurbulenceLowpass::new(cutoff, rate, (5.0 * PI / 12.0).cos()),
             ]
         });
-        let noise_level = if clean_dialogue {
+        let sibilant = matches!(phone.symbol.as_str(), "S" | "Z" | "SH" | "ZH");
+        let noise_level = if singing {
             shape.noise
-                * match phone.symbol.as_str() {
-                    "F" => 0.50,
-                    "V" => 0.74,
-                    "DH" => 0.82,
-                    "ZH" => 0.86,
-                    "Z" => 0.68,
-                    _ => 1.0,
-                }
         } else {
             shape.noise
+                * match phone.symbol.as_str() {
+                    "Z" if clean_dialogue => 0.48,
+                    "Z" => 0.65,
+                    "F" => 0.50,
+                    "V" => 0.65,
+                    "TH" => 0.58,
+                    "DH" => 0.72,
+                    "ZH" if clean_dialogue => 0.86,
+                    _ => 1.0,
+                }
         };
         // Track the consonant's useful band so an S keeps its characteristic
         // energy while low-centered fricatives and bursts get less fizz.
         let frication_cutoff = (1.18 * noise_center).clamp(3600.0, rate * 0.43);
         let frication_follow = 1.0 - (-TAU * frication_cutoff / rate).exp();
-        let secondary_center = noise_center
-            * if matches!(&*phone.symbol, "S" | "Z" | "SH" | "ZH") {
-                0.76
-            } else {
-                0.60
-            };
+        let secondary_center = noise_center * if sibilant { 0.76 } else { 0.60 };
         let start = (phone.start * rate).round() as usize;
         let end = ((phone.end * rate).round() as usize).min(frames);
         let onset_limit: f64 = if expressive {
@@ -996,7 +994,20 @@ fn render_voiced(
             let mut noise = 0.0;
             if noise_level > 0.0 {
                 let envelope = match shape.noise_envelope {
-                    NoiseEnvelope::Steady => attack * release,
+                    NoiseEnvelope::Steady => {
+                        let gesture = if !singing && sibilant {
+                            // Frication rises as the tongue constricts the jet and
+                            // falls away as it opens. Retain a little noise at the
+                            // shoulders of the gesture for consonant recognition.
+                            let progress = elapsed / duration;
+                            let constriction =
+                                smooth(progress / 0.45) * smooth((1.0 - progress) / 0.50);
+                            lerp(0.25, 1.0, constriction)
+                        } else {
+                            1.0
+                        };
+                        attack * release * gesture
+                    }
                     NoiseEnvelope::Affricate => {
                         attack * release * smooth((elapsed / duration - 0.48) / 0.18)
                     }

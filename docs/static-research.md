@@ -35,6 +35,23 @@ from the added layers in this excerpt. The individual clips let
 listeners check which layer restores clarity and whether that same
 layer brings back the static.
 
+Listening feedback identified the consonant-only section at
+20.40 seconds as the only section with the static. The dialogue
+renderer now gives the noise in S, Z, SH, and ZH a smooth rise and
+fall through the phone. The timing follows the rise and fall seen
+in the middle bands of the labeled S and Z recordings. Reducing
+F, V, TH, and DH also addresses their stronger sustained noise in
+the classic renderer. This follows the use of time-dependent
+frication amplitude in
+[Praat's KlattGrid](https://github.com/praat/praat/blob/master/dwtools/KlattGrid.cpp#L1968).
+
+The [desktop-settings before/after](../downloads/jTalk-consonant-gesture-ab.wav)
+uses the full reference phrase and starts the revised render at
+**12.84 seconds**. The isolated F and Z layers were about 6 dB
+quieter in the reference render, and S noise was about 2 dB
+quieter across the phone. Stop bursts matched at a shared gain.
+Overall 4–8 kHz energy fell 2.6 dB relative to 100–1,000 Hz.
+
 ## Follow-up on desktop breath and closure clicks
 
 Listening feedback on the S/Z trial below reported added high-pitched

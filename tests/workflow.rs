@@ -675,12 +675,13 @@ fn stay_has_a_soft_s_and_a_short_t_release() {
                 .sqrt()
         };
         let vowel = rms(0.165, 0.225);
-        let s = rms(0.012, 0.062);
+        let s_middle = rms(0.028, 0.047);
         let t_release = rms(0.123, 0.135);
         assert!(
-            (0.1..0.7).contains(&(s / vowel)),
-            "{rate} Hz: S {s}, vowel {vowel}"
+            (0.1..0.7).contains(&(s_middle / vowel)),
+            "{rate} Hz: S center {s_middle}, vowel {vowel}"
         );
+        assert!(rms(0.054, 0.070) < 0.65 * s_middle);
         assert_eq!(rms(0.075, 0.123), 0.0, "{rate} Hz: T closure");
         assert!(
             (0.08..0.6).contains(&(t_release / vowel)),
@@ -888,7 +889,7 @@ fn sibilant_preserves_its_band_without_a_strong_high_frequency_tail() {
 }
 
 #[test]
-fn clean_dialogue_softens_f_relative_to_vowels() {
+fn dialogue_keeps_f_audible_below_the_vowel() {
     let rate = 48_000;
     let plan = Plan {
         phones: vec![
@@ -907,14 +908,16 @@ fn clean_dialogue_softens_f_relative_to_vowels() {
         ..Plan::default()
     };
     let voice = Voice::robot();
-    let original = render(&plan, voice, rate).unwrap();
+    let classic = render(&plan, voice, rate).unwrap();
     let clean = render_clean(&plan, voice, rate, SpeechArticulation::Classic).unwrap();
     let level = |samples: &[f32]| {
         let sum = |window: &[f32]| window.iter().map(|x| x * x).sum::<f32>();
         sum(&samples[1200..3600]) / sum(&samples[7200..9600])
     };
-    assert!(level(&clean.samples) < 0.30 * level(&original.samples));
-    assert!(level(&clean.samples) > 1e-5);
+    for audio in [classic, clean] {
+        let ratio = level(&audio.samples);
+        assert!((1e-5..0.012).contains(&ratio), "F-to-vowel power {ratio}");
+    }
 }
 
 #[test]
