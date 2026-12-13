@@ -62,6 +62,11 @@ Use `--articulation connected` with `jtalk speak` to try anticipatory vowel
 transitions and context-dependent K/G releases. It can be used with either
 prosody mode. The default is `--articulation classic`.
 
+Use `--timing contextual` with `jtalk speak` to try phone durations fitted
+from aligned English speech. It works with either prosody or articulation
+mode. The default is `--timing legacy`. See the
+[timing evaluation and A/B](docs/contextual-timing.md).
+
 ## Prepare a vocal score
 
 1. Enter a single vocal melody with lyrics attached to its notes in MuseScore

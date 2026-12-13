@@ -6,6 +6,7 @@ use std::sync::LazyLock;
 use flate2::read::GzDecoder;
 
 use crate::prosody::{Nucleus, SpeechProsody, append_pitch};
+use crate::timing::{SpeechTiming, append_durations, retime_plan};
 use crate::{Cue, PHONE_SYMBOLS, PHONE_VARIANTS, Phone, Plan, Result, Voice, guessing, invalid};
 
 #[derive(Clone, Copy, Debug)]
@@ -327,6 +328,28 @@ const FUNCTION_WORDS: &[&str] = &[
     "would", "you", "your",
 ];
 
+pub(crate) fn is_function_word(word: &str, phrase_len: usize) -> bool {
+    phrase_len > 1 && FUNCTION_WORDS.contains(&word.to_ascii_lowercase().as_str())
+}
+
+/// Independent timing, speaking rate and intonation controls for dialogue.
+#[derive(Clone, Copy, Debug)]
+pub struct SpeechPlanOptions {
+    pub speed: f64,
+    pub prosody: SpeechProsody,
+    pub timing: SpeechTiming,
+}
+
+impl Default for SpeechPlanOptions {
+    fn default() -> Self {
+        Self {
+            speed: 1.0,
+            prosody: SpeechProsody::Legacy,
+            timing: SpeechTiming::Legacy,
+        }
+    }
+}
+
 /// Schedule the phones and word cues, then plan pitch over the resulting timing.
 fn add_phrase(
     plan: &mut Plan,
@@ -340,8 +363,7 @@ fn add_phrase(
     let mut nuclei = Vec::new();
     for (i, (word, sounds)) in phrase.iter().enumerate() {
         let start = plan.duration;
-        let function =
-            phrase.len() > 1 && FUNCTION_WORDS.contains(&word.to_ascii_lowercase().as_str());
+        let function = is_function_word(word, phrase.len());
         let emphasis = if word.len() > 1 && word.chars().all(|c| !c.is_ascii_lowercase()) {
             1.8
         } else {
@@ -424,10 +446,30 @@ pub fn plan_speech_with_prosody(
     pronunciations: &Pronunciations,
     prosody: SpeechProsody,
 ) -> Result<Plan> {
-    if !speed.is_finite() || !(0.25..=4.0).contains(&speed) {
+    plan_speech_with_options(
+        text,
+        voice,
+        pronunciations,
+        SpeechPlanOptions {
+            speed,
+            prosody,
+            ..SpeechPlanOptions::default()
+        },
+    )
+}
+
+/// Plan dialogue with independent timing and intonation options.
+pub fn plan_speech_with_options(
+    text: &str,
+    voice: Voice,
+    pronunciations: &Pronunciations,
+    options: SpeechPlanOptions,
+) -> Result<Plan> {
+    if !options.speed.is_finite() || !(0.25..=4.0).contains(&options.speed) {
         return Err(invalid("speech speed must be between 0.25 and 4"));
     }
     let mut plan = Plan::default();
+    let mut durations = Vec::new();
     let mut start = 0;
     for (end, punctuation) in text.char_indices().chain([(text.len(), '\0')]) {
         if !matches!(punctuation, '.' | '?' | '!' | ',' | ';' | ':' | '—' | '\0') {
@@ -442,14 +484,20 @@ pub fn plan_speech_with_prosody(
                 &phrase,
                 punctuation,
                 voice.speech_hz,
-                speed,
-                prosody,
+                options.speed,
+                options.prosody,
             );
+            if options.timing == SpeechTiming::Contextual {
+                append_durations(&phrase, &mut durations);
+            }
         }
         start = end + punctuation.len_utf8();
     }
     if plan.cues.is_empty() {
         return Err(invalid("speech text contains no English words"));
+    }
+    if options.timing == SpeechTiming::Contextual {
+        retime_plan(&mut plan, &durations, options.speed);
     }
     Ok(plan)
 }

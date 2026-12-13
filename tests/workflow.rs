@@ -1,7 +1,8 @@
 use jtalk::{
     PHONE_SYMBOLS, PHONE_VARIANTS, Phone, Plan, Pronunciations, SongOptions, SpeechArticulation,
-    SpeechProsody, Voice, plan_song, plan_speech, plan_speech_with_prosody, pronounce, render,
-    render_singing, render_with_articulation, song_lines, write_wav,
+    SpeechPlanOptions, SpeechProsody, SpeechTiming, Voice, plan_song, plan_speech,
+    plan_speech_with_options, plan_speech_with_prosody, pronounce, render, render_singing,
+    render_with_articulation, song_lines, write_wav,
 };
 
 #[test]
@@ -428,6 +429,81 @@ fn b_has_a_closed_oral_interval_and_can_carry_quiet_prevoicing() {
         .filter(|pair| pair[0].signum() != pair[1].signum())
         .count();
     assert!((6..=8).contains(&crossings), "{crossings}");
+}
+
+#[test]
+fn contextual_timing_retimes_the_same_phones_cues_and_pitch_targets() {
+    let mut pronunciations = Pronunciations::default();
+    pronunciations.insert("jtalk", "JH EY1 T AO1 K").unwrap();
+    pronunciations.insert("lark", "L AA1 R K").unwrap();
+    let voice = Voice::default();
+    let text = "Go, can you hear jTalk? Did you find the lark?";
+    for (speed, prosody) in [(0.25, SpeechProsody::Legacy), (4.0, SpeechProsody::Preview)] {
+        let legacy =
+            plan_speech_with_prosody(text, voice, speed, &pronunciations, prosody).unwrap();
+        let options = SpeechPlanOptions {
+            speed,
+            prosody,
+            timing: SpeechTiming::Contextual,
+        };
+        let fitted = plan_speech_with_options(text, voice, &pronunciations, options).unwrap();
+        assert_ne!(legacy.duration, fitted.duration);
+        assert_eq!(legacy.phones.len(), fitted.phones.len());
+        assert_eq!(legacy.pitch.len(), fitted.pitch.len());
+        assert_eq!(legacy.cues.len(), fitted.cues.len());
+        for (original, current) in legacy.phones.iter().zip(&fitted.phones) {
+            assert_eq!(original.symbol, current.symbol);
+            assert!(current.end > current.start);
+        }
+        for (original, current) in legacy.phones.windows(2).zip(fitted.phones.windows(2)) {
+            let original_gap = original[1].start - original[0].end;
+            let current_gap = current[1].start - current[0].end;
+            assert!((original_gap - current_gap).abs() < 1e-10);
+        }
+        for (before, after) in legacy.pitch.iter().zip(&fitted.pitch) {
+            assert_eq!(before.hz, after.hz);
+            let index = legacy
+                .phones
+                .partition_point(|phone| phone.end < before.time);
+            let old_phone = &legacy.phones[index];
+            let new_phone = &fitted.phones[index];
+            let fraction = (before.time - old_phone.start) / (old_phone.end - old_phone.start);
+            let expected = new_phone.start + fraction * (new_phone.end - new_phone.start);
+            assert!((after.time - expected).abs() < 1e-10);
+        }
+        for (before, after) in legacy.cues.iter().zip(&fitted.cues) {
+            assert_eq!(before.text, after.text);
+            assert!(fitted.phones.iter().any(|phone| phone.start == after.start));
+            assert!(fitted.phones.iter().any(|phone| phone.end == after.end));
+        }
+        assert!(
+            render(&fitted, voice, 16_000)
+                .unwrap()
+                .samples
+                .iter()
+                .all(|sample| sample.is_finite())
+        );
+    }
+}
+
+#[test]
+fn contextual_timing_uses_legacy_duration_for_unfitted_phones() {
+    let mut pronunciations = Pronunciations::default();
+    pronunciations.insert("cot", "K LOT1 T").unwrap();
+    let voice = Voice::default();
+    let speed = 1.7;
+    let legacy = plan_speech("Cot.", voice, speed, &pronunciations).unwrap();
+    let options = SpeechPlanOptions {
+        speed,
+        timing: SpeechTiming::Contextual,
+        ..SpeechPlanOptions::default()
+    };
+    let fitted = plan_speech_with_options("Cot.", voice, &pronunciations, options).unwrap();
+    let vowel = &fitted.phones[1];
+    let legacy_duration = legacy.phones[1].end - legacy.phones[1].start;
+    assert_eq!(vowel.symbol, "LOT");
+    assert!((vowel.end - vowel.start - legacy_duration).abs() < 1e-12);
+    assert_ne!(legacy.phones[0].end, fitted.phones[0].end);
 }
 
 #[test]

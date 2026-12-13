@@ -7,8 +7,9 @@ use std::path::{Path, PathBuf};
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use jtalk::{
-    Pronunciations, Result, SongOptions, SpeechArticulation, SpeechProsody, Voice, plan_song,
-    plan_speech_with_prosody, render_singing, render_with_articulation, write_wav,
+    Pronunciations, Result, SongOptions, SpeechArticulation, SpeechPlanOptions, SpeechProsody,
+    SpeechTiming, Voice, plan_song, plan_speech_with_options, render_singing,
+    render_with_articulation, write_wav,
 };
 
 #[derive(Parser)]
@@ -35,6 +36,9 @@ enum Command {
         /// Dialogue intonation planner.
         #[arg(long, value_enum, default_value = "legacy")]
         prosody: ProsodyMode,
+        /// Dialogue phone duration model.
+        #[arg(long, value_enum, default_value = "legacy")]
+        timing: TimingMode,
         /// Acoustic treatment of neighbouring phones.
         #[arg(long, value_enum, default_value = "classic")]
         articulation: ArticulationMode,
@@ -59,6 +63,12 @@ enum Command {
 enum ProsodyMode {
     Legacy,
     Preview,
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+enum TimingMode {
+    Legacy,
+    Contextual,
 }
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
@@ -149,17 +159,27 @@ fn run(cli: Cli) -> Result<()> {
             text,
             speed,
             prosody,
+            timing,
             articulation,
         } => {
             let prosody = match prosody {
                 ProsodyMode::Legacy => SpeechProsody::Legacy,
                 ProsodyMode::Preview => SpeechProsody::Preview,
             };
+            let timing = match timing {
+                TimingMode::Legacy => SpeechTiming::Legacy,
+                TimingMode::Contextual => SpeechTiming::Contextual,
+            };
             let articulation = match articulation {
                 ArticulationMode::Classic => SpeechArticulation::Classic,
                 ArticulationMode::Connected => SpeechArticulation::Connected,
             };
-            let plan = plan_speech_with_prosody(&text, voice, speed, &pronunciations, prosody)?;
+            let options = SpeechPlanOptions {
+                speed,
+                prosody,
+                timing,
+            };
+            let plan = plan_speech_with_options(&text, voice, &pronunciations, options)?;
             render_with_articulation(&plan, voice, settings.sample_rate, articulation)?
         }
         Command::Sing {

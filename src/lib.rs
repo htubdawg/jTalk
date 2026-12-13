@@ -5,13 +5,19 @@ mod guessing;
 mod musicxml;
 mod prosody;
 mod synth;
+mod timing;
+mod timing_coefficients;
 
-pub use english::{Pronunciations, plan_speech, plan_speech_with_prosody, pronounce};
+pub use english::{
+    Pronunciations, SpeechPlanOptions, plan_speech, plan_speech_with_options,
+    plan_speech_with_prosody, pronounce,
+};
 pub use musicxml::{SongLine, SongOptions, plan_song, song_lines};
 pub use prosody::SpeechProsody;
 pub use synth::{
     Audio, SpeechArticulation, Voice, render, render_singing, render_with_articulation, write_wav,
 };
+pub use timing::SpeechTiming;
 
 use std::error::Error;
 use std::io;
