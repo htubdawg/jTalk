@@ -16,6 +16,25 @@ pitch and volume fluctuations in the simulated vocal-fold vibration.
 If the static disappears, the three muted sources can be restored
 one at a time using the same gain and timing.
 
+Listening feedback on the noise-off half reported that the static
+disappeared and some clarity went with it. The
+[separate-layer comparison](../downloads/jTalk-noise-layers.wav)
+repeats the first 6.15 seconds of the same phrase, through “symphony
+again.” It uses the same timing, voice, desktop settings, and output
+gain in every section.
+
+| Starts at | Layer added to the noise-off control |
+| --- | --- |
+| 0:00.00 | None |
+| 0:06.80 | Glottal breath |
+| 0:13.60 | Aspiration for H and after stop releases |
+| 0:20.40 | Consonant turbulence, including S and F and short stop bursts |
+
+Consonant turbulence contributed nearly all of the 4–8 kHz energy
+from the added layers in this excerpt. The individual clips let
+listeners check which layer restores clarity and whether that same
+layer brings back the static.
+
 ## Follow-up on desktop breath and closure clicks
 
 Listening feedback on the S/Z trial below reported added high-pitched
