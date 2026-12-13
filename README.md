@@ -19,6 +19,27 @@ Select **Use dialogue** to return to the text you were editing.
 
 To build it from source on Windows, run `cargo build --release --bin jtalk-desktop`.
 
+## Linux CLI
+
+Download the [portable Linux CLI](downloads/jTalk-Linux-x64.tar.gz) for
+x86-64 (AMD64). The executable is statically linked and works offline after
+extraction. The archive includes an example MusicXML score.
+
+```sh
+tar -xzf jTalk-Linux-x64.tar.gz
+cd jTalk-Linux-x64
+./jtalk speak "Where did you find the map?" --prosody preview -o dialogue.wav
+./jtalk sing examples/stay-with-me.musicxml --preset robot -o vocal.wav
+```
+
+To install from source on your Linux machine, run the following from the
+repository root with a current stable Rust toolchain. Cargo installs the
+`jtalk` command in its bin directory, normally `~/.cargo/bin`.
+
+```sh
+cargo install --locked --path . --bin jtalk
+```
+
 ## Try it
 
 ```sh
