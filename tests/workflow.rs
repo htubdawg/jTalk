@@ -854,6 +854,36 @@ fn sibilant_preserves_its_band_without_a_strong_high_frequency_tail() {
 }
 
 #[test]
+fn clean_dialogue_softens_f_relative_to_vowels() {
+    let rate = 48_000;
+    let plan = Plan {
+        phones: vec![
+            Phone {
+                symbol: "F".into(),
+                start: 0.0,
+                end: 0.10,
+            },
+            Phone {
+                symbol: "AA".into(),
+                start: 0.10,
+                end: 0.28,
+            },
+        ],
+        duration: 0.28,
+        ..Plan::default()
+    };
+    let voice = Voice::robot();
+    let original = render(&plan, voice, rate).unwrap();
+    let clean = render_clean(&plan, voice, rate, SpeechArticulation::Classic).unwrap();
+    let level = |samples: &[f32]| {
+        let sum = |window: &[f32]| window.iter().map(|x| x * x).sum::<f32>();
+        sum(&samples[1200..3600]) / sum(&samples[7200..9600])
+    };
+    assert!(level(&clean.samples) < 0.30 * level(&original.samples));
+    assert!(level(&clean.samples) > 1e-5);
+}
+
+#[test]
 fn unknown_words_are_pronounced_and_overrides_take_precedence() {
     let mut pronunciations = Pronunciations::default();
     assert_eq!(

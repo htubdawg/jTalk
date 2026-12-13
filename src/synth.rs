@@ -442,6 +442,35 @@ impl Zero {
     }
 }
 
+/// A Butterworth low-pass on the turbulence path, reset for each phone.
+struct TurbulenceLowpass {
+    b0: f64,
+    a1: f64,
+    a2: f64,
+    state: [f64; 2],
+}
+
+impl TurbulenceLowpass {
+    fn new(cutoff: f64, rate: f64, damping: f64) -> Self {
+        let (sin, cos) = (TAU * cutoff / rate).sin_cos();
+        let alpha = sin * damping;
+        let scale = 1.0 / (1.0 + alpha);
+        Self {
+            b0: 0.5 * (1.0 - cos) * scale,
+            a1: -2.0 * cos * scale,
+            a2: (1.0 - alpha) * scale,
+            state: [0.0; 2],
+        }
+    }
+
+    fn next(&mut self, input: f64) -> f64 {
+        let output = self.b0 * input + self.state[0];
+        self.state[0] = 2.0 * self.b0 * input - self.a1 * output + self.state[1];
+        self.state[1] = self.b0 * input - self.a2 * output;
+        output
+    }
+}
+
 /// Oral sounds place the nasal zero on this pole, so the pair cancels out.
 const NASAL_POLE: f64 = 270.0;
 /// Calibrates the vocal tract output against consonant turbulence.
@@ -533,8 +562,9 @@ fn render_voiced(
     let pitch_follow = follow(0.015);
     let expressive = performance.is_some();
     let clean = options.clean || expressive;
+    let clean_dialogue = clean && !singing;
     let mut word_ends = Vec::new();
-    if clean && !singing {
+    if clean_dialogue {
         word_ends.extend(
             plan.cues
                 .iter()
@@ -545,7 +575,9 @@ fn render_voiced(
     let breath_cutoff = if clean { 900.0 } else { 1400.0 };
     let breath_smoothing = 1.0 - (-TAU * breath_cutoff / rate).exp();
     let aspiration_follow = 1.0 - (-TAU * 2600.0 / rate).exp();
-    let breath_level = if clean {
+    let breath_level = if clean_dialogue {
+        voice.breath / (1.0 + 6.0 * voice.breath)
+    } else if clean {
         voice.breath / (1.0 + 2.1 * voice.breath)
     } else {
         voice.breath
@@ -712,6 +744,28 @@ fn render_voiced(
             shape.band *= lerp(0.78, 1.24, frontness);
         }
         let noise_center = shape.band * voice.formant_scale;
+        let mut turbulence_lowpass = (clean_dialogue && shape.noise > 0.0).then(|| {
+            let cutoff = (1.10 * noise_center).clamp(3600.0, rate * 0.43);
+            // Three second-order sections at the sixth-order Butterworth poles.
+            [
+                TurbulenceLowpass::new(cutoff, rate, (PI / 12.0).cos()),
+                TurbulenceLowpass::new(cutoff, rate, (PI / 4.0).cos()),
+                TurbulenceLowpass::new(cutoff, rate, (5.0 * PI / 12.0).cos()),
+            ]
+        });
+        let noise_level = if clean_dialogue {
+            shape.noise
+                * match phone.symbol.as_str() {
+                    "F" => 0.50,
+                    "V" => 0.74,
+                    "DH" => 0.82,
+                    "ZH" => 0.86,
+                    "Z" => 0.68,
+                    _ => 1.0,
+                }
+        } else {
+            shape.noise
+        };
         // Track the consonant's useful band so an S keeps its characteristic
         // energy while low-centered fricatives and bursts get less fizz.
         let frication_cutoff = (1.18 * noise_center).clamp(3600.0, rate * 0.43);
@@ -935,7 +989,7 @@ fn render_voiced(
             }
 
             let mut noise = 0.0;
-            if shape.noise > 0.0 {
+            if noise_level > 0.0 {
                 let envelope = match shape.noise_envelope {
                     NoiseEnvelope::Steady => attack * release,
                     NoiseEnvelope::Affricate => {
@@ -960,11 +1014,15 @@ fn render_voiced(
                     );
                     shaped = 0.91 * shaped + 0.06 * secondary;
                 }
-                if clean {
+                if let Some(sections) = &mut turbulence_lowpass {
+                    for section in sections {
+                        shaped = section.next(shaped);
+                    }
+                } else if clean {
                     frication_low += frication_follow * (shaped - frication_low);
                     shaped = 0.28 * shaped + 0.72 * frication_low;
                 }
-                noise = shape.noise * envelope * noise_gain * 1.7 * shaped;
+                noise = noise_level * envelope * noise_gain * 1.7 * shaped;
                 // Voiced fricatives pulse with the glottal cycle.
                 if shape.voice > 0.0 && !closed_voiced_stop {
                     noise *= 0.5 + 1.6 * flow;

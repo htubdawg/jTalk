@@ -131,7 +131,29 @@ fricatives pulse with the glottal cycle. Affricates
 (`CH JH`) retain a longer friction tail. The robot preset turns off glottal
 breath, so it still has the noise needed to articulate these consonants.
 
+Clean and expressive dialogue use a sixth-order low-pass filter on
+the consonant turbulence path. Its cutoff follows each consonant's
+noise center to retain the main S band. The noise source for F is
+half its former amplitude, and V, DH, Z, and ZH have smaller
+reductions. The clean dialogue path also reduces open-glottis noise
+at high breath settings.
+
 ## Verification
+
+The [frication A/B](../downloads/jTalk-frication-ab.wav) begins with
+“Five foxes found fresh fish. She sees six ships.” and continues with
+the previous reference dialogue. Both halves use the same pronunciation,
+pitch, timing, output rate, 2× oversampling, and 73% breath setting.
+The two halves are matched by RMS level. The revised build starts at
+17.60 seconds.
+
+In a source-isolation render of the previous reference dialogue, the
+consonant turbulence path accounted for nearly all of the 4–8 kHz
+energy. F was about 4 dB louder than S at the middle of its phone
+interval. In the revised reference render, the median F level fell
+5.3 dB relative to the median vowel level. Energy at 5.5–8 kHz fell
+5.3 dB relative to 100–1,000 Hz, while the full 4–8 kHz band fell
+0.5 dB.
 
 The [W and B A/B](../downloads/jTalk-w-b-ab.wav) starts with “We will wait
 by the blue boat. Wet, bet. West, vest. Bay, pay.” and continues with the
