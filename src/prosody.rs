@@ -15,6 +15,7 @@ pub enum SpeechProsody {
 }
 
 pub(crate) struct Nucleus {
+    pub start: f64,
     pub time: f64,
     pub accent: f64,
     pub word_index: usize,
@@ -158,25 +159,22 @@ fn append_preview_pitch(
 ) {
     let length = phrase.end - phrase.start;
     let excitement = if punctuation == '!' { 1.65 } else { 0.0 };
-    let declination = |time: f64| 0.7 + excitement - 2.0 * (time - phrase.start) / length;
+    let declination = |time: f64| 1.6 + excitement - 3.4 * (time - phrase.start) / length;
+    let frequency = |time, offset| hz * 2.0_f64.powf((declination(time) + offset) / 12.0);
     let mut target = |time, semitones| {
-        push_pitch(
-            pitch,
-            time,
-            hz * 2.0_f64.powf((declination(time) + semitones) / 12.0),
-        );
+        push_pitch(pitch, time, frequency(time, semitones));
     };
 
     // Reach the boundary target before the last voiced phone fades. Start a
     // rise early enough for the renderer's 15 ms pitch smoothing to follow it.
     let boundary = last_voiced.end - (0.18 * (last_voiced.end - last_voiced.start)).min(0.015);
     let (turn, ending) = match contour {
-        Contour::Statement => (None, -2.8),
-        Contour::WhQuestion => (None, -2.5),
-        Contour::YesNoQuestion => (Some(-0.8), 5.0),
-        Contour::Continuation => (Some(0.0), 2.0),
+        Contour::Statement => (None, -4.2),
+        Contour::WhQuestion => (None, -3.5),
+        Contour::YesNoQuestion => (Some(-1.5), 6.0),
+        Contour::Continuation => (Some(-1.8), 5.0),
     };
-    let turn_time = boundary - (0.4 * (boundary - phrase.start)).min(0.075);
+    let turn_time = boundary - (0.46 * (boundary - phrase.start)).min(0.145);
     let accent_end = turn.map_or(boundary, |_| turn_time);
     let nuclei = &nuclei[..nuclei.partition_point(|nucleus| nucleus.time < accent_end)];
     let question_accent = if contour == Contour::WhQuestion {
@@ -191,14 +189,17 @@ fn append_preview_pitch(
         .or_else(|| nuclei.iter().rposition(|nucleus| nucleus.accent > 1.0))
         .or_else(|| nuclei.iter().rposition(|nucleus| nucleus.accent >= 1.0));
 
-    target(phrase.start, -0.5);
+    target(phrase.start, 0.0);
     for (index, nucleus) in nuclei.iter().enumerate() {
         let lift = if Some(index) == focus {
-            3.0 + 1.5 * (nucleus.accent - 1.0).max(0.0)
-        } else if question_accent.is_some_and(|focus| index > focus) {
-            0.7 * nucleus.accent
+            // Let the vowel carry the rise into the accent rather than reaching
+            // the accent from a distant nucleus across a whole string of phones.
+            target(nucleus.start, -0.8);
+            5.0 + 1.5 * (nucleus.accent - 1.0).max(0.0)
+        } else if focus.is_some_and(|focus| index > focus) {
+            -0.9 + 0.65 * nucleus.accent
         } else {
-            1.4 * nucleus.accent
+            1.9 * nucleus.accent
         };
         target(nucleus.time, lift);
     }
@@ -206,9 +207,5 @@ fn append_preview_pitch(
         target(turn_time, offset);
     }
     target(boundary, ending);
-    push_pitch(
-        pitch,
-        last_voiced.end,
-        hz * 2.0_f64.powf((declination(boundary) + ending) / 12.0),
-    );
+    push_pitch(pitch, last_voiced.end, frequency(boundary, ending));
 }

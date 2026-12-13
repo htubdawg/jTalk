@@ -203,6 +203,28 @@ fn preview_uses_legacy_for_ambiguous_questions_and_voiceless_phrases() {
 }
 
 #[test]
+fn reference_phrase_preview_builds_a_sustained_rise_at_each_comma() {
+    let phrase = include_str!("../examples/reference-phrase.txt").trim();
+    let plan = plan_speech_with_prosody(
+        phrase,
+        Voice::default(),
+        1.0,
+        &Pronunciations::default(),
+        SpeechProsody::Preview,
+    )
+    .unwrap();
+    for word in ["all", "queen", "again"] {
+        let cue = plan.cues.iter().find(|cue| cue.text == word).unwrap();
+        let count = plan.pitch.partition_point(|target| target.time <= cue.end);
+        let turn = &plan.pitch[count - 3];
+        let boundary = &plan.pitch[count - 2];
+        assert!(boundary.time - turn.time >= 0.1, "{word}");
+        let rise = 12.0 * (boundary.hz / turn.hz).log2();
+        assert!(rise >= 5.0, "{word}: {rise} semitones");
+    }
+}
+
+#[test]
 fn each_reference_phone_can_be_rendered() {
     assert_eq!(PHONE_SYMBOLS.len(), 44);
     for &symbol in PHONE_SYMBOLS.iter().chain(PHONE_VARIANTS) {

@@ -367,6 +367,7 @@ fn add_phrase(
                     _ => 0.0,
                 };
                 nuclei.push(Nucleus {
+                    start: cursor,
                     time: (cursor + end) * 0.5,
                     accent: accent * emphasis,
                     word_index: i,
