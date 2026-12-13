@@ -284,7 +284,7 @@ pub fn render_with_articulation(
     render_voiced(plan, voice, sample_rate, false, articulation, false, None)
 }
 
-/// Render dialogue with a smoother glottal closure and quieter breath signal.
+/// Render dialogue with quieter breath and less high-frequency noise.
 pub fn render_clean(
     plan: &Plan,
     voice: Voice,
@@ -477,8 +477,6 @@ fn render_voiced(
     let mut breath = 0.0;
     let mut breath_low = 0.0;
     let mut aspirate_low = 0.0;
-    let mut intermediate_formants = [0.0; 3];
-    let mut intermediate_nasal = NASAL_POLE;
     let mut note_index = 0;
     let mut dynamic_index = 0;
     // Glottal source state.
@@ -589,8 +587,6 @@ fn render_voiced(
             } else {
                 NASAL_POLE
             };
-            intermediate_formants = formants;
-            intermediate_nasal = zero_hz;
             breath = 0.0;
             breath_low = 0.0;
             aspirate_low = 0.0;
@@ -603,6 +599,7 @@ fn render_voiced(
         let mut turbulence = Resonator::default();
         let mut turbulence_skirt = Resonator::default();
         let mut secondary_turbulence = Resonator::default();
+        let mut frication_low = 0.0;
         let duration = phone.end - phone.start;
         let connected = articulation == SpeechArticulation::Connected;
         let following = next_phone.zip(next);
@@ -623,6 +620,10 @@ fn render_voiced(
             shape.band *= lerp(0.78, 1.24, frontness);
         }
         let noise_center = shape.band * voice.formant_scale;
+        // Track the consonant's useful band so an S keeps its characteristic
+        // energy while low-centered fricatives and bursts get less fizz.
+        let frication_cutoff = (1.18 * noise_center).clamp(3600.0, rate * 0.43);
+        let frication_follow = 1.0 - (-TAU * frication_cutoff / rate).exp();
         let secondary_center = noise_center
             * if matches!(&*phone.symbol, "S" | "Z" | "SH" | "ZH") {
                 0.76
@@ -724,12 +725,7 @@ fn render_voiced(
             let flow = if phase < opening {
                 0.5 - 0.5 * (PI * phase / opening).cos()
             } else if phase < open_quotient {
-                if clean {
-                    let close = (phase - opening) / (open_quotient - opening);
-                    0.5 + 0.5 * (PI * close).cos()
-                } else {
-                    (FRAC_PI_2 * (phase - opening) / (open_quotient - opening)).cos()
-                }
+                (FRAC_PI_2 * (phase - opening) / (open_quotient - opening)).cos()
             } else {
                 0.0
             };
@@ -753,9 +749,9 @@ fn render_voiced(
             } else {
                 breath
             };
-            let aspirate = if expressive {
+            let aspirate = if clean {
                 aspirate_low += aspiration_follow * (white - aspirate_low);
-                1.55 * aspirate_low
+                0.38 * white + 0.50 * aspirate_low
             } else {
                 white
             };
@@ -811,12 +807,7 @@ fn render_voiced(
                 if let Some(shift) = &anticipation {
                     target = lerp(target, shift.formants[band], shift.mix[band] * progress);
                 }
-                let mut target = target * voice.formant_scale;
-                if expressive {
-                    let intermediate = &mut intermediate_formants[band];
-                    *intermediate += phone_formant_follow[band] * (target - *intermediate);
-                    target = *intermediate;
-                }
+                let target = target * voice.formant_scale;
                 *formant += phone_formant_follow[band] * (target - *formant);
             }
             let mut zero_target = if shape.nasal > 0.0 {
@@ -832,10 +823,6 @@ fn render_voiced(
                     shift.nasal * voice.formant_scale,
                     0.8 * progress,
                 );
-            }
-            if expressive {
-                intermediate_nasal += nasal_follow * (zero_target - intermediate_nasal);
-                zero_target = intermediate_nasal;
             }
             zero_hz += nasal_follow * (zero_target - zero_hz);
             let mut tract_out = nasal_zero.next(excitation, zero_hz, 100.0, rate);
@@ -872,7 +859,11 @@ fn render_voiced(
                         shape.noise_width * 1.3,
                         rate,
                     );
-                    shaped = 0.78 * shaped + 0.13 * secondary;
+                    shaped = 0.91 * shaped + 0.06 * secondary;
+                }
+                if clean {
+                    frication_low += frication_follow * (shaped - frication_low);
+                    shaped = 0.28 * shaped + 0.72 * frication_low;
                 }
                 noise = shape.noise * envelope * noise_gain * 1.7 * shaped;
                 // Voiced fricatives pulse with the glottal cycle.

@@ -653,23 +653,11 @@ fn default_dialogue_breath_is_present_below_voicing() {
         "classic {desktop}, clean {clean}"
     );
 
-    let sibilant = Plan {
-        phones: vec![Phone {
-            symbol: "S".into(),
-            start: 0.0,
-            end: 0.10,
-        }],
-        duration: 0.10,
-        ..Plan::default()
-    };
-    let voice = Voice {
-        breath: 0.73,
-        ..Voice::robot()
-    };
-    let clean_s = render_clean(&sibilant, voice, 48_000, SpeechArticulation::Classic).unwrap();
+    let voice = Voice::robot();
+    let dry_clean = render_clean(&plan, voice, 48_000, SpeechArticulation::Classic).unwrap();
     assert_eq!(
-        clean_s.samples,
-        render(&sibilant, voice, 48_000).unwrap().samples
+        dry_clean.samples,
+        render(&plan, voice, 48_000).unwrap().samples
     );
 }
 
@@ -745,7 +733,7 @@ fn sibilant_preserves_its_band_without_a_strong_high_frequency_tail() {
     let plan = plan_speech("Stay", voice, 1.0, &Pronunciations::default()).unwrap();
     let audio = render(&plan, voice, rate).unwrap();
     let samples = &audio.samples[576..2880];
-    let band_power = |frequencies: std::ops::Range<usize>| {
+    let band_power = |samples: &[f32], frequencies: std::ops::Range<usize>| {
         frequencies
             .step_by(100)
             .map(|hz| {
@@ -764,10 +752,17 @@ fn sibilant_preserves_its_band_without_a_strong_high_frequency_tail() {
             })
             .sum::<f64>()
     };
-    let articulation = band_power(3500..6000);
-    let fizz = band_power(8000..20_000);
+    let articulation = band_power(samples, 3500..6000);
+    let fizz = band_power(samples, 8000..20_000);
     assert!(articulation > 1.0);
     assert!(fizz / articulation < 0.01);
+
+    let clean = render_clean(&plan, voice, rate, SpeechArticulation::Classic).unwrap();
+    let clean_samples = &clean.samples[576..2880];
+    let clean_articulation = band_power(clean_samples, 3500..6000);
+    let clean_fizz = band_power(clean_samples, 8000..20_000);
+    assert!(clean_articulation > 0.65 * articulation);
+    assert!(clean_fizz / clean_articulation < 0.8 * fizz / articulation);
 }
 
 #[test]

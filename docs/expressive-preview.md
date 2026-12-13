@@ -8,12 +8,12 @@ jtalk sing examples/stay-with-me.musicxml --expressive -o vocal.wav
 
 ## Speech
 
-- `--clean` leaves the speech plan intact. At higher breath settings it
-  rounds off the breath gain, filters breath with two 900 Hz stages, and
-  smooths glottal closure. Aspiration and consonant turbulence have
-  separate paths. In a fixed-pitch vowel test at 73% breath, the clean
-  path reduced the period-difference power ratio by more than 70%.
-  An isolated S rendered sample-for-sample identically.
+- `--clean` leaves the speech plan intact. It keeps the classic voiced
+  pulse, reduces breath gain at higher settings, and filters breath with
+  two 900 Hz stages. Aspiration is softened independently. A filter tied
+  to each consonant's noise center reduces the upper tail of frication.
+  In the fixed-pitch vowel test at 73% breath, clean mode reduces the
+  period-difference power ratio by more than 70%.
 - `--expressive` defaults to preview intonation, contextual timing, and
   connected articulation. Set `--prosody`, `--timing`, and `--articulation`
   to compare individual contributions. A weighted search over dictionary
@@ -22,15 +22,18 @@ jtalk sing examples/stay-with-me.musicxml --expressive -o vocal.wav
 - Stress shapes pitch, duration, voicing level, and spectral tilt.
   Expressive output uses a fixed gain with a soft limiter so relative
   levels survive rendering. The tract uses separate response times for
-  resonance and nasal coupling, with two cascaded smoothing stages.
+  resonance and nasal coupling, with critically damped anticipation at
+  selected boundaries.
   Stop closures, release bursts, and the following onset use separate
   envelopes. Parallel noise bands shape frication and release.
 
 The [speech comparison](../downloads/jTalk-expression-comparison.wav)
-plays the classic render, clean source alone at 0:14.44, then the full
-expressive preview at 0:28.89. The voice settings and text match across all three passes. The
-classic and clean passes use the same pronunciation, timing, and pitch.
-Each pass is matched by RMS level for listening.
+plays the previous expressive build first and the revised build at 0:14.36.
+Both passes use the same text, planning modes, and voice settings and
+are matched by RMS level. In these renders, the 1.2–3.5 kHz band gained
+9.0 dB relative to the 100–1,200 Hz band. Energy at 6–10 kHz fell 11.2 dB
+relative to the 1.2–3.5 kHz band. These ratios use 24 ms Hann windows with
+a 6 ms hop.
 
 ## Singing
 
@@ -47,9 +50,9 @@ dynamics, and crescendo or diminuendo wedges in the selected line drive
 an output gain track.
 
 The [singing comparison](../downloads/jTalk-expressive-singing-ab.wav)
-plays classic first and expressive at 0:05.60, using the same “Stay with me”
-score with a piano marking and a crescendo to mezzo-forte. Both halves
-are matched by RMS level.
+plays the previous expressive build first and the revised build at
+0:05.60. Both halves use the same “Stay with me” score with a piano
+marking and a crescendo to mezzo-forte and are matched by RMS level.
 
 The duration preferences come from the fitted speech model. The
 pronunciation costs, gesture response times, and voice-onset delays are
