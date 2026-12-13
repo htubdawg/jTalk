@@ -42,6 +42,19 @@ to 900 Hz (M), 1.6 kHz (N) or 3 kHz (NG), and an 18 ms glide nasalizes the
 vowel edges next to them. Output fades over the attack and release at the
 edges of a phrase, so the tract's ringing is never cut off.
 
+The optional connected speech mode begins reshaping a vowel before a
+contiguous nasal, R/L/W/Y, or another vowel. It moves each formant toward
+the next phone by a different amount and begins nasal coupling before a
+nasal closure. Transitions use up to 35–55 ms, capped by the duration of
+both phones. Gaps reset the tract as in classic mode. In connected mode a
+K or G release also shifts higher before a front vowel and lower before a
+back vowel or W, using the same closure and burst timing.
+
+The [articulation A/B](../downloads/jTalk-reference-articulation-ab.wav)
+plays classic first, then connected. Both use legacy pitch planning and
+the same reference phrase, breath setting (0.73), and phone timings.
+The two halves are matched by RMS level.
+
 ### Voicing and breath
 
 At a boundary between two voiced phones, both sides meet at the average of

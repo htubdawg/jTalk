@@ -1,7 +1,7 @@
 use jtalk::{
-    PHONE_SYMBOLS, PHONE_VARIANTS, Phone, Plan, Pronunciations, SongOptions, SpeechProsody, Voice,
-    plan_song, plan_speech, plan_speech_with_prosody, pronounce, render, render_singing,
-    song_lines, write_wav,
+    PHONE_SYMBOLS, PHONE_VARIANTS, Phone, Plan, Pronunciations, SongOptions, SpeechArticulation,
+    SpeechProsody, Voice, plan_song, plan_speech, plan_speech_with_prosody, pronounce, render,
+    render_singing, render_with_articulation, song_lines, write_wav,
 };
 
 #[test]
@@ -222,6 +222,111 @@ fn reference_phrase_preview_builds_a_sustained_rise_at_each_comma() {
         let rise = 12.0 * (boundary.hz / turn.hz).log2();
         assert!(rise >= 5.0, "{word}: {rise} semitones");
     }
+}
+
+#[test]
+fn connected_speech_anticipates_r_and_n_inside_the_vowel() {
+    let voice = Voice {
+        gain: 0.35,
+        ..Voice::robot()
+    };
+    let rate = 48_000;
+    let relative_shape_error = |classic: &[f32], connected: &[f32]| {
+        let energy: f32 = classic.iter().map(|sample| sample * sample).sum();
+        let gain = classic
+            .iter()
+            .zip(connected)
+            .map(|(a, b)| a * b)
+            .sum::<f32>()
+            / energy;
+        let error: f32 = classic
+            .iter()
+            .zip(connected)
+            .map(|(a, b)| (b - gain * a).powi(2))
+            .sum();
+        error / (gain * gain * energy)
+    };
+    for symbol in ["R", "N"] {
+        let mut plan = Plan {
+            phones: vec![
+                Phone {
+                    symbol: "AA".into(),
+                    start: 0.0,
+                    end: 0.18,
+                },
+                Phone {
+                    symbol: symbol.into(),
+                    start: 0.18,
+                    end: 0.27,
+                },
+            ],
+            duration: 0.27,
+            ..Plan::default()
+        };
+        let classic = render(&plan, voice, rate).unwrap();
+        let connected =
+            render_with_articulation(&plan, voice, rate, SpeechArticulation::Connected).unwrap();
+        let steady = 2400..4800;
+        let vowel_tail = 7320..8520;
+        assert!(
+            relative_shape_error(&classic.samples[steady.clone()], &connected.samples[steady])
+                < 1e-8
+        );
+        assert!(
+            relative_shape_error(
+                &classic.samples[vowel_tail.clone()],
+                &connected.samples[vowel_tail]
+            ) > 0.005,
+            "{symbol}"
+        );
+
+        plan.phones[1].start += 0.1;
+        plan.phones[1].end += 0.1;
+        plan.duration += 0.1;
+        let separated =
+            render_with_articulation(&plan, voice, rate, SpeechArticulation::Connected).unwrap();
+        assert_eq!(
+            separated.samples,
+            render(&plan, voice, rate).unwrap().samples
+        );
+    }
+}
+
+#[test]
+fn connected_velar_release_is_brighter_before_a_front_vowel() {
+    let rate = 48_000;
+    let mut plan = Plan {
+        phones: vec![
+            Phone {
+                symbol: "K".into(),
+                start: 0.0,
+                end: 0.08,
+            },
+            Phone {
+                symbol: "IY".into(),
+                start: 0.08,
+                end: 0.2,
+            },
+        ],
+        duration: 0.2,
+        ..Plan::default()
+    };
+    let render_burst = |plan: &Plan| {
+        let audio =
+            render_with_articulation(plan, Voice::robot(), rate, SpeechArticulation::Connected)
+                .unwrap();
+        assert!(audio.samples[..3264].iter().all(|sample| *sample == 0.0));
+        let burst = &audio.samples[3264..3840];
+        let movement: f32 = burst
+            .windows(2)
+            .map(|pair| (pair[1] - pair[0]).powi(2))
+            .sum();
+        let energy: f32 = burst.iter().map(|sample| sample * sample).sum();
+        movement / energy
+    };
+    let front = render_burst(&plan);
+    plan.phones[1].symbol = "UW".into();
+    assert!(front > 1.2 * render_burst(&plan));
 }
 
 #[test]

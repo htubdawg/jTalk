@@ -1,7 +1,7 @@
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 use std::io::Write;
 
-use crate::{Cue, PHONE_SYMBOLS, PHONE_VARIANTS, Plan, Result, invalid};
+use crate::{Cue, PHONE_SYMBOLS, PHONE_VARIANTS, Phone, Plan, Result, invalid};
 
 /// Independent source pitch and vocal-tract controls. Speech pitch is also
 /// the fallback for custom plans without pitch targets. Score pitch is absolute.
@@ -44,6 +44,16 @@ impl Voice {
     }
 }
 
+/// Select the acoustic treatment of neighbouring phones in dialogue.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum SpeechArticulation {
+    /// The original formant and consonant targets.
+    #[default]
+    Classic,
+    /// Anticipatory vowel transitions and context-dependent velar releases.
+    Connected,
+}
+
 #[derive(Clone, Debug)]
 pub struct Audio {
     pub sample_rate: u32,
@@ -62,6 +72,7 @@ enum NoiseEnvelope {
 struct Profile {
     first: [f64; 3],
     last: [f64; 3],
+    vowel: bool,
     voice: f64,
     noise: f64,
     band: f64,
@@ -101,6 +112,7 @@ fn profile(symbol: &str) -> Profile {
     Profile {
         first,
         last: last.unwrap_or(first),
+        vowel: true,
         voice: 1.0,
         noise: 0.0,
         band: 0.0,
@@ -149,6 +161,7 @@ fn consonant(symbol: &str) -> Profile {
     Profile {
         first,
         last: first,
+        vowel: false,
         voice,
         noise,
         band,
@@ -256,12 +269,23 @@ fn validate(plan: &Plan, voice: Voice, rate: u32) -> Result<()> {
 
 /// Render mono floating-point PCM. Noise and vocal irregularity are deterministic.
 pub fn render(plan: &Plan, voice: Voice, sample_rate: u32) -> Result<Audio> {
-    render_voiced(plan, voice, sample_rate, false)
+    render_with_articulation(plan, voice, sample_rate, SpeechArticulation::Classic)
+}
+
+/// Render dialogue with an explicit acoustic treatment, using the supplied
+/// phones, pitch and timing.
+pub fn render_with_articulation(
+    plan: &Plan,
+    voice: Voice,
+    sample_rate: u32,
+    articulation: SpeechArticulation,
+) -> Result<Audio> {
+    render_voiced(plan, voice, sample_rate, false, articulation)
 }
 
 /// Render a sung plan with delayed vibrato, a singer's formant and less breath.
 pub fn render_singing(plan: &Plan, voice: Voice, sample_rate: u32) -> Result<Audio> {
-    render_voiced(plan, voice, sample_rate, true)
+    render_voiced(plan, voice, sample_rate, true, SpeechArticulation::Classic)
 }
 
 /// Klatt-style resonator with unity gain at 0 Hz. In series, these give each
@@ -328,7 +352,46 @@ fn is_voiceless_stop(symbol: &str) -> bool {
     matches!(symbol, "P" | "T" | "K")
 }
 
-fn render_voiced(plan: &Plan, voice: Voice, sample_rate: u32, singing: bool) -> Result<Audio> {
+struct Anticipation {
+    seconds: f64,
+    formants: [f64; 3],
+    mix: [f64; 3],
+    nasal: f64,
+}
+
+impl Anticipation {
+    fn into_phone(duration: f64, next: &Phone, profile: Profile) -> Option<Self> {
+        let (seconds, mix): (f64, [f64; 3]) = match next.symbol.as_str() {
+            "R" => (0.055, [0.32, 0.44, 0.72]),
+            "W" => (0.045, [0.32, 0.65, 0.22]),
+            "Y" => (0.04, [0.35, 0.60, 0.25]),
+            "L" | "EL" => (0.045, [0.25, 0.45, 0.20]),
+            _ if profile.nasal > 0.0 => (0.055, [0.28, 0.28, 0.14]),
+            _ if profile.vowel => (0.035, [0.40, 0.40, 0.30]),
+            _ => return None,
+        };
+        Some(Self {
+            seconds: seconds
+                .min(duration * 0.42)
+                .min((next.end - next.start) * 0.80),
+            formants: profile.first,
+            mix,
+            nasal: profile.nasal,
+        })
+    }
+
+    fn progress(&self, remaining: f64) -> f64 {
+        smooth(1.0 - remaining / self.seconds)
+    }
+}
+
+fn render_voiced(
+    plan: &Plan,
+    voice: Voice,
+    sample_rate: u32,
+    singing: bool,
+    articulation: SpeechArticulation,
+) -> Result<Audio> {
     validate(plan, voice, sample_rate)?;
     let rate = f64::from(sample_rate);
     let frames = (plan.duration * rate).round() as usize;
@@ -415,11 +478,8 @@ fn render_voiced(plan: &Plan, voice: Voice, sample_rate: u32, singing: bool) -> 
             .map(|i| &plan.phones[i])
             .filter(|p| contiguous(p, phone));
         let previous = prior_phone.map(|p| profile(&p.symbol));
-        let next = plan
-            .phones
-            .get(index + 1)
-            .filter(|p| contiguous(phone, p))
-            .map(|p| profile(&p.symbol));
+        let next_phone = plan.phones.get(index + 1).filter(|p| contiguous(phone, p));
+        let next = next_phone.map(|p| profile(&p.symbol));
         let mut shape = profile(&phone.symbol);
         // H is aspiration shaped by the vocal tract of the following sound.
         if shape.aspiration > 0.0
@@ -454,10 +514,28 @@ fn render_voiced(plan: &Plan, voice: Voice, sample_rate: u32, singing: bool) -> 
         // leave energy behind a stop closure.
         let mut turbulence = Resonator::default();
         let mut turbulence_skirt = Resonator::default();
+        let duration = phone.end - phone.start;
+        let connected = articulation == SpeechArticulation::Connected;
+        let following = next_phone.zip(next);
+        let anticipation = if connected && shape.vowel {
+            following
+                .and_then(|(phone, profile)| Anticipation::into_phone(duration, phone, profile))
+        } else {
+            None
+        };
+        if connected
+            && matches!(phone.symbol.as_str(), "K" | "G")
+            && let Some((following_phone, following_profile)) = following
+            && (following_profile.vowel || following_phone.symbol == "W")
+        {
+            // Front vowels bring the velar constriction forward. A following
+            // back vowel or rounded W shifts the release energy downward.
+            let frontness = ((following_profile.first[1] - 900.0) / 1400.0).clamp(0.0, 1.0);
+            shape.band *= lerp(0.78, 1.24, frontness);
+        }
         let noise_center = shape.band * voice.formant_scale;
         let start = (phone.start * rate).round() as usize;
         let end = ((phone.end * rate).round() as usize).min(frames);
-        let duration = phone.end - phone.start;
         let voice_onset_time = 0.05_f64.min(duration * 0.4);
         for (frame, sample) in samples.iter_mut().enumerate().take(end).skip(start) {
             let time = frame as f64 / rate;
@@ -546,17 +624,32 @@ fn render_voiced(plan: &Plan, voice: Voice, sample_rate: u32, singing: bool) -> 
             let excitation = voicing * (source + breath * flow * voice.breath * breath_gain)
                 + aspiration * ASPIRATION * white;
 
-            // Formants glide toward each target, so consonants bend the
-            // neighbouring vowels the way articulators do.
+            // Approach the next articulation during the end of the vowel.
+            let progress = anticipation
+                .as_ref()
+                .map_or(0.0, |shift| shift.progress(remaining));
             for (band, formant) in formants.iter_mut().enumerate() {
-                let target = lerp(shape.first[band], shape.last[band], tail) * voice.formant_scale;
+                let mut target = lerp(shape.first[band], shape.last[band], tail);
+                if let Some(shift) = &anticipation {
+                    target = lerp(target, shift.formants[band], shift.mix[band] * progress);
+                }
+                let target = target * voice.formant_scale;
                 *formant += formant_follow * (target - *formant);
             }
-            let zero_target = if shape.nasal > 0.0 {
+            let mut zero_target = if shape.nasal > 0.0 {
                 shape.nasal * voice.formant_scale
             } else {
                 NASAL_POLE
             };
+            if let Some(shift) = &anticipation
+                && shift.nasal > 0.0
+            {
+                zero_target = lerp(
+                    zero_target,
+                    shift.nasal * voice.formant_scale,
+                    0.8 * progress,
+                );
+            }
             zero_hz += nasal_follow * (zero_target - zero_hz);
             let mut tract_out = nasal_zero.next(excitation, zero_hz, 100.0, rate);
             tract_out = nasal_pole.next(tract_out, NASAL_POLE, 100.0, rate);

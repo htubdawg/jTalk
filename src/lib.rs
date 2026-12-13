@@ -9,7 +9,9 @@ mod synth;
 pub use english::{Pronunciations, plan_speech, plan_speech_with_prosody, pronounce};
 pub use musicxml::{SongLine, SongOptions, plan_song, song_lines};
 pub use prosody::SpeechProsody;
-pub use synth::{Audio, Voice, render, render_singing, write_wav};
+pub use synth::{
+    Audio, SpeechArticulation, Voice, render, render_singing, render_with_articulation, write_wav,
+};
 
 use std::error::Error;
 use std::io;

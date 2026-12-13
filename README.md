@@ -58,6 +58,10 @@ Try the experimental dialogue intonation with
 The default is `--prosody legacy`. Rust callers can select the preview with
 `plan_speech_with_prosody` and `SpeechProsody::Preview`.
 
+Use `--articulation connected` with `jtalk speak` to try anticipatory vowel
+transitions and context-dependent K/G releases. It can be used with either
+prosody mode. The default is `--articulation classic`.
+
 ## Prepare a vocal score
 
 1. Enter a single vocal melody with lyrics attached to its notes in MuseScore
