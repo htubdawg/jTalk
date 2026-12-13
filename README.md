@@ -32,6 +32,11 @@ different rate or `-o -` to write WAV to standard output. Run
 tract independently of pitch, and `--breath`, `--jitter`, and `--vibrato`
 control airflow and pitch variation. `--pitch` applies to dialogue.
 
+Try the experimental dialogue intonation with
+`jtalk speak "Where did you find the map?" --prosody preview -o preview.wav`.
+The default is `--prosody legacy`. Rust callers can select the preview with
+`plan_speech_with_prosody` and `SpeechProsody::Preview`.
+
 ## Prepare a vocal score
 
 1. Enter a single vocal melody with lyrics attached to its notes in MuseScore

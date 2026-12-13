@@ -1,6 +1,7 @@
 use jtalk::{
-    PHONE_SYMBOLS, PHONE_VARIANTS, Phone, Plan, Pronunciations, SongOptions, Voice, plan_song,
-    plan_speech, pronounce, render, render_singing, song_lines, write_wav,
+    PHONE_SYMBOLS, PHONE_VARIANTS, Phone, Plan, Pronunciations, SongOptions, SpeechProsody, Voice,
+    plan_song, plan_speech, plan_speech_with_prosody, pronounce, render, render_singing,
+    song_lines, write_wav,
 };
 
 #[test]
@@ -105,6 +106,100 @@ fn dialogue_uses_a_pronunciation_override_and_writes_pcm() {
     assert_eq!(&wav[..4], b"RIFF");
     assert_eq!(&wav[8..12], b"WAVE");
     assert_eq!(wav.len(), 44 + 2 * audio.samples.len());
+}
+
+#[test]
+fn preview_distinguishes_question_types_before_an_unvoiced_coda() {
+    let pronunciations = Pronunciations::default();
+    let voice = Voice::default();
+    for (text, rises) in [
+        ("You found the map.", false),
+        ("Did you find the map?", true),
+        ("Where did you find the map?", false),
+    ] {
+        let plan =
+            plan_speech_with_prosody(text, voice, 1.0, &pronunciations, SpeechProsody::Preview)
+                .unwrap();
+        let stop = plan.phones.last().unwrap();
+        assert_eq!(stop.symbol, "P");
+        let vowel = &plan.phones[plan.phones.len() - 2];
+        let [prior, boundary, hold] = &plan.pitch[plan.pitch.len() - 3..] else {
+            unreachable!();
+        };
+        assert!(
+            boundary.time > vowel.start && boundary.time < stop.start,
+            "{text}"
+        );
+        assert_eq!(hold.time, stop.start);
+        assert_eq!(boundary.hz, hold.hz);
+        assert_eq!(boundary.hz > prior.hz, rises, "{text}");
+        if text.starts_with("Where") {
+            let peak = plan
+                .pitch
+                .iter()
+                .max_by(|a, b| a.hz.total_cmp(&b.hz))
+                .unwrap();
+            assert!(peak.time < plan.cues[0].end);
+        }
+    }
+}
+
+#[test]
+fn preview_retains_legacy_scheduling_and_renders_at_speed_extremes() {
+    let mut pronunciations = Pronunciations::default();
+    pronunciations.insert("jtalk", "JH EY1 T AO1 K").unwrap();
+    let voice = Voice::robot();
+    for (speed, sample_rate) in [(0.25, 16_000), (4.0, 48_000)] {
+        let text = "Go. When we get there, can you hear jTalk?";
+        let legacy = plan_speech(text, voice, speed, &pronunciations).unwrap();
+        let explicit =
+            plan_speech_with_prosody(text, voice, speed, &pronunciations, SpeechProsody::Legacy)
+                .unwrap();
+        assert_eq!(legacy, explicit);
+        let preview =
+            plan_speech_with_prosody(text, voice, speed, &pronunciations, SpeechProsody::Preview)
+                .unwrap();
+        assert_eq!(preview.phones, legacy.phones);
+        assert_eq!(preview.cues, legacy.cues);
+        assert_eq!(preview.duration, legacy.duration);
+        assert_ne!(preview.pitch, legacy.pitch);
+        assert!(
+            preview
+                .pitch
+                .windows(2)
+                .all(|pair| pair[0].time < pair[1].time)
+        );
+        let clause_end = preview
+            .cues
+            .iter()
+            .find(|cue| cue.text == "there")
+            .unwrap()
+            .end;
+        let count = preview
+            .pitch
+            .partition_point(|target| target.time <= clause_end);
+        assert!(preview.pitch[count - 2].hz > preview.pitch[count - 3].hz);
+        let audio = render(&preview, voice, sample_rate).unwrap();
+        assert!(audio.samples.iter().all(|sample| sample.is_finite()));
+        assert_eq!(
+            audio.samples,
+            render(&preview, voice, sample_rate).unwrap().samples
+        );
+    }
+}
+
+#[test]
+fn preview_uses_legacy_for_ambiguous_questions_and_voiceless_phrases() {
+    let mut pronunciations = Pronunciations::default();
+    pronunciations.insert("hiss", "S").unwrap();
+    let voice = Voice::default();
+    for text in ["You found the map?", "I wonder where you went?", "Hiss."] {
+        let legacy = plan_speech(text, voice, 1.0, &pronunciations).unwrap();
+        let preview =
+            plan_speech_with_prosody(text, voice, 1.0, &pronunciations, SpeechProsody::Preview)
+                .unwrap();
+        assert_eq!(preview, legacy, "{text}");
+    }
 }
 
 #[test]

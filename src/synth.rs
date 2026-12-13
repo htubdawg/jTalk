@@ -111,6 +111,10 @@ fn profile(symbol: &str) -> Profile {
     }
 }
 
+pub(crate) fn is_voiced(symbol: &str) -> bool {
+    profile(symbol).voice > 0.0
+}
+
 fn consonant(symbol: &str) -> Profile {
     use NoiseEnvelope::{Affricate, Steady, StopRelease};
 

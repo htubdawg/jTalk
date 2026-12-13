@@ -47,6 +47,15 @@ target/release/jtalk sing examples/stay-with-me.musicxml --preset robot \
 
 ## Candidate checks
 
+Generate matched preview clips with the same binary and settings using
+`--prosody preview`, for example:
+
+```sh
+mkdir -p target/synth-preview
+target/release/jtalk speak "Where did you find the map?" --prosody preview \
+  --sample-rate 48000 -o target/synth-preview/wh.wav
+```
+
 - Run the existing suite. At matched settings, compare legacy `Plan` values
   before and after extraction. For the pitch-only candidate, compare phones,
   cues, and duration on inputs with identical segmentation.

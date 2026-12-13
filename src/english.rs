@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 
 use flate2::read::GzDecoder;
 
-use crate::prosody::append_legacy_pitch;
+use crate::prosody::{Nucleus, SpeechProsody, append_pitch};
 use crate::{Cue, PHONE_SYMBOLS, PHONE_VARIANTS, Phone, Plan, Result, Voice, guessing, invalid};
 
 #[derive(Clone, Copy, Debug)]
@@ -117,7 +117,7 @@ impl Pronunciations {
     }
 }
 
-fn normalize(text: &str) -> String {
+pub(crate) fn normalize(text: &str) -> String {
     text.replace(['’', '‘'], "'").to_lowercase()
 }
 
@@ -334,8 +334,9 @@ fn add_phrase(
     punctuation: char,
     hz: f64,
     speed: f64,
+    prosody: SpeechProsody,
 ) {
-    let phrase_start = plan.duration;
+    let first_phone = plan.phones.len();
     let mut nuclei = Vec::new();
     for (i, (word, sounds)) in phrase.iter().enumerate() {
         let start = plan.duration;
@@ -365,7 +366,11 @@ fn add_phrase(
                     (false, 2) => 0.4,
                     _ => 0.0,
                 };
-                nuclei.push(((cursor + end) * 0.5, accent * emphasis));
+                nuclei.push(Nucleus {
+                    time: (cursor + end) * 0.5,
+                    accent: accent * emphasis,
+                    word_index: i,
+                });
             }
             plan.phones.push(Phone {
                 symbol: sound.symbol.to_owned(),
@@ -382,12 +387,14 @@ fn add_phrase(
         // Words within a phrase join without a pause, as in connected speech.
         plan.duration = cursor;
     }
-    append_legacy_pitch(
-        &mut plan.pitch,
-        phrase_start..plan.duration,
+    append_pitch(
+        plan,
+        first_phone,
         &nuclei,
+        phrase.iter().map(|(word, _)| *word),
         punctuation,
         hz,
+        prosody,
     );
     plan.duration += match punctuation {
         '.' | '?' | '!' => 0.20,
@@ -403,6 +410,19 @@ pub fn plan_speech(
     speed: f64,
     pronunciations: &Pronunciations,
 ) -> Result<Plan> {
+    plan_speech_with_prosody(text, voice, speed, pronunciations, SpeechProsody::Legacy)
+}
+
+/// Plan North American English dialogue with an explicit intonation mode.
+///
+/// Both modes use the same pronunciation, phone durations and word cues.
+pub fn plan_speech_with_prosody(
+    text: &str,
+    voice: Voice,
+    speed: f64,
+    pronunciations: &Pronunciations,
+    prosody: SpeechProsody,
+) -> Result<Plan> {
     if !speed.is_finite() || !(0.25..=4.0).contains(&speed) {
         return Err(invalid("speech speed must be between 0.25 and 4"));
     }
@@ -416,7 +436,14 @@ pub fn plan_speech(
             .map(|word| Ok((word, pronunciations.resolve(word)?.into_owned())))
             .collect::<Result<Vec<_>>>()?;
         if !phrase.is_empty() {
-            add_phrase(&mut plan, &phrase, punctuation, voice.speech_hz, speed);
+            add_phrase(
+                &mut plan,
+                &phrase,
+                punctuation,
+                voice.speech_hz,
+                speed,
+                prosody,
+            );
         }
         start = end + punctuation.len_utf8();
     }

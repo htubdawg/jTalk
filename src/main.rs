@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use jtalk::{
-    Pronunciations, Result, SongOptions, Voice, plan_song, plan_speech, render, render_singing,
-    write_wav,
+    Pronunciations, Result, SongOptions, SpeechProsody, Voice, plan_song, plan_speech_with_prosody,
+    render, render_singing, write_wav,
 };
 
 #[derive(Parser)]
@@ -32,6 +32,9 @@ enum Command {
         text: String,
         #[arg(long, default_value_t = 1.0)]
         speed: f64,
+        /// Dialogue intonation planner.
+        #[arg(long, value_enum, default_value = "legacy")]
+        prosody: ProsodyMode,
     },
     /// Sing embedded lyrics from a MusicXML or MXL score.
     Sing {
@@ -47,6 +50,12 @@ enum Command {
         #[arg(long)]
         bpm: Option<f64>,
     },
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+enum ProsodyMode {
+    Legacy,
+    Preview,
 }
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
@@ -127,8 +136,16 @@ fn run(cli: Cli) -> Result<()> {
     let pronunciations = load_overrides(settings.pronunciations.as_deref())?;
     let audio = match cli.command {
         Command::Serve { bind } => return web::serve(bind, &pronunciations),
-        Command::Speak { text, speed } => {
-            let plan = plan_speech(&text, voice, speed, &pronunciations)?;
+        Command::Speak {
+            text,
+            speed,
+            prosody,
+        } => {
+            let prosody = match prosody {
+                ProsodyMode::Legacy => SpeechProsody::Legacy,
+                ProsodyMode::Preview => SpeechProsody::Preview,
+            };
+            let plan = plan_speech_with_prosody(&text, voice, speed, &pronunciations, prosody)?;
             render(&plan, voice, settings.sample_rate)?
         }
         Command::Sing {
