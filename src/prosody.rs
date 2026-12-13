@@ -21,6 +21,16 @@ pub(crate) struct Nucleus {
     pub word_index: usize,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct PhraseBoundary {
+    pub punctuation: char,
+    pub follows_continuation: bool,
+}
+
+pub(crate) fn is_continuation(punctuation: char) -> bool {
+    matches!(punctuation, ',' | ';' | ':' | '—')
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum Contour {
     Statement,
@@ -85,10 +95,11 @@ pub(crate) fn append_pitch<'a>(
     first_phone: usize,
     nuclei: &[Nucleus],
     words: impl Iterator<Item = &'a str>,
-    punctuation: char,
+    boundary: PhraseBoundary,
     hz: f64,
     mode: SpeechProsody,
 ) {
+    let punctuation = boundary.punctuation;
     let phones = &plan.phones[first_phone..];
     let Some(first) = phones.first() else { return };
     let phrase = first.start..plan.duration;
@@ -102,7 +113,7 @@ pub(crate) fn append_pitch<'a>(
             last_voiced.start..last_voiced.end,
             nuclei,
             contour,
-            punctuation,
+            boundary,
             hz,
         );
     } else {
@@ -154,12 +165,27 @@ fn append_preview_pitch(
     last_voiced: Range<f64>,
     nuclei: &[Nucleus],
     contour: Contour,
-    punctuation: char,
+    phrasing: PhraseBoundary,
     hz: f64,
 ) {
     let length = phrase.end - phrase.start;
-    let excitement = if punctuation == '!' { 1.65 } else { 0.0 };
-    let declination = |time: f64| 1.6 + excitement - 3.4 * (time - phrase.start) / length;
+    let excitement = if phrasing.punctuation == '!' {
+        1.65
+    } else {
+        0.0
+    };
+    let opening = if phrasing.follows_continuation
+        && let Some(last) = pitch.last().filter(|p| hz > 0.0 && p.hz > 0.0)
+    {
+        // Carry the register across commas instead of restarting each clause
+        // at the top of the range.
+        (12.0 * (last.hz / hz).log2() + 0.8).clamp(-1.8, 1.2)
+    } else {
+        1.2
+    };
+    let declination = |time: f64| {
+        opening + excitement - (opening + 1.6).max(0.0) * (time - phrase.start) / length
+    };
     let frequency = |time, offset| hz * 2.0_f64.powf((declination(time) + offset) / 12.0);
     let mut target = |time, semitones| {
         push_pitch(pitch, time, frequency(time, semitones));
@@ -169,10 +195,15 @@ fn append_preview_pitch(
     // rise early enough for the renderer's 15 ms pitch smoothing to follow it.
     let boundary = last_voiced.end - (0.18 * (last_voiced.end - last_voiced.start)).min(0.015);
     let (turn, ending) = match contour {
-        Contour::Statement => (None, -4.2),
-        Contour::WhQuestion => (None, -3.5),
-        Contour::YesNoQuestion => (Some(-1.5), 6.0),
-        Contour::Continuation => (Some(-1.8), 5.0),
+        Contour::Statement => (None, -3.2),
+        Contour::WhQuestion => (None, -3.0),
+        Contour::YesNoQuestion => (Some(-1.2), 5.0),
+        Contour::Continuation => (None, -1.0),
+    };
+    let focus_lift = match contour {
+        Contour::Continuation => 2.2,
+        Contour::WhQuestion => 3.6,
+        _ => 2.8,
     };
     let turn_time = boundary - (0.46 * (boundary - phrase.start)).min(0.145);
     let accent_end = turn.map_or(boundary, |_| turn_time);
@@ -194,12 +225,12 @@ fn append_preview_pitch(
         let lift = if Some(index) == focus {
             // Let the vowel carry the rise into the accent rather than reaching
             // the accent from a distant nucleus across a whole string of phones.
-            target(nucleus.start, -0.8);
-            5.0 + 1.5 * (nucleus.accent - 1.0).max(0.0)
+            target(nucleus.start, -0.35);
+            focus_lift + 2.0 * (nucleus.accent - 1.0).max(0.0)
         } else if focus.is_some_and(|focus| index > focus) {
-            -0.9 + 0.65 * nucleus.accent
+            -0.6 + 0.45 * nucleus.accent
         } else {
-            1.9 * nucleus.accent
+            1.3 * nucleus.accent
         };
         target(nucleus.time, lift);
     }

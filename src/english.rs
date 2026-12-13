@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 
 use flate2::read::GzDecoder;
 
-use crate::prosody::{Nucleus, SpeechProsody, append_pitch};
+use crate::prosody::{Nucleus, PhraseBoundary, SpeechProsody, append_pitch, is_continuation};
 use crate::timing::{SpeechTiming, append_durations, retime_plan};
 use crate::{
     Cue, PHONE_SYMBOLS, PHONE_VARIANTS, Performance, Phone, Plan, Result, Voice, guessing, invalid,
@@ -360,7 +360,7 @@ impl Default for SpeechPlanOptions {
 fn add_phrase(
     plan: &mut Plan,
     phrase: &[(&str, Vec<Sound>)],
-    punctuation: char,
+    boundary: PhraseBoundary,
     hz: f64,
     speed: f64,
     prosody: SpeechProsody,
@@ -421,11 +421,11 @@ fn add_phrase(
         first_phone,
         &nuclei,
         phrase.iter().map(|(word, _)| *word),
-        punctuation,
+        boundary,
         hz,
         prosody,
     );
-    plan.duration += match punctuation {
+    plan.duration += match boundary.punctuation {
         '.' | '?' | '!' => 0.20,
         ',' | ';' | ':' | '—' => 0.11,
         _ => 0.0,
@@ -498,6 +498,7 @@ fn plan_dialogue(
     let mut durations = Vec::new();
     let mut accents = Vec::new();
     let mut start = 0;
+    let mut follows_continuation = false;
     for (end, punctuation) in text.char_indices().chain([(text.len(), '\0')]) {
         if !matches!(punctuation, '.' | '?' | '!' | ',' | ';' | ':' | '—' | '\0') {
             continue;
@@ -513,7 +514,10 @@ fn plan_dialogue(
             add_phrase(
                 &mut plan,
                 &phrase,
-                punctuation,
+                PhraseBoundary {
+                    punctuation,
+                    follows_continuation,
+                },
                 voice.speech_hz,
                 options.speed,
                 options.prosody,
@@ -537,6 +541,7 @@ fn plan_dialogue(
                 }
             }
         }
+        follows_continuation = is_continuation(punctuation);
         start = end + punctuation.len_utf8();
     }
     if plan.cues.is_empty() {

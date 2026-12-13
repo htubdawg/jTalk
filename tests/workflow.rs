@@ -265,7 +265,7 @@ fn preview_retains_legacy_scheduling_and_renders_at_speed_extremes() {
         let count = preview
             .pitch
             .partition_point(|target| target.time <= clause_end);
-        assert!(preview.pitch[count - 2].hz > preview.pitch[count - 3].hz);
+        assert!(preview.pitch[count - 2].hz <= preview.pitch[count - 3].hz);
         let audio = render(&preview, voice, sample_rate).unwrap();
         assert!(audio.samples.iter().all(|sample| sample.is_finite()));
         assert_eq!(
@@ -290,7 +290,7 @@ fn preview_uses_legacy_for_ambiguous_questions_and_voiceless_phrases() {
 }
 
 #[test]
-fn reference_phrase_preview_builds_a_sustained_rise_at_each_comma() {
+fn reference_phrase_preview_keeps_comma_endings_and_restarts_in_register() {
     let phrase = include_str!("../examples/reference-phrase.txt").trim();
     let plan = plan_speech_with_prosody(
         phrase,
@@ -305,9 +305,12 @@ fn reference_phrase_preview_builds_a_sustained_rise_at_each_comma() {
         let count = plan.pitch.partition_point(|target| target.time <= cue.end);
         let turn = &plan.pitch[count - 3];
         let boundary = &plan.pitch[count - 2];
-        assert!(boundary.time - turn.time >= 0.1, "{word}");
-        let rise = 12.0 * (boundary.hz / turn.hz).log2();
-        assert!(rise >= 5.0, "{word}: {rise} semitones");
+        assert!(boundary.hz <= turn.hz, "{word} rises at the comma");
+        let reset = 12.0 * (plan.pitch[count].hz / boundary.hz).log2();
+        assert!(
+            (0.0..=1.2).contains(&reset),
+            "{word}: reset of {reset} semitones"
+        );
     }
 }
 
@@ -944,4 +947,58 @@ fn voiceless_stops_release_into_aspiration() {
     };
     let (tea, dee) = (aperiodic("T"), aperiodic("D"));
     assert!(tea > 0.25 && dee < 0.1, "T {tea}, D {dee}");
+}
+
+#[test]
+fn clean_speech_limits_aspiration_across_a_word_boundary() {
+    let mut plan = Plan {
+        phones: vec![
+            Phone {
+                symbol: "K".into(),
+                start: 0.0,
+                end: 0.06,
+            },
+            Phone {
+                symbol: "IY".into(),
+                start: 0.06,
+                end: 0.30,
+            },
+        ],
+        duration: 0.30,
+        ..Plan::default()
+    };
+    let voice = Voice {
+        speech_hz: 125.0,
+        ..Voice::robot()
+    };
+    let inside = render_clean(&plan, voice, 48_000, SpeechArticulation::Classic).unwrap();
+    plan.cues = vec![
+        Cue {
+            text: "first".into(),
+            start: 0.0,
+            end: 0.06,
+        },
+        Cue {
+            text: "second".into(),
+            start: 0.06,
+            end: 0.30,
+        },
+    ];
+    let across = render_clean(&plan, voice, 48_000, SpeechArticulation::Classic).unwrap();
+    let aperiodic = |samples: &[f32]| {
+        let window = &samples[4320..4896];
+        let delayed = &samples[4704..5280];
+        window
+            .iter()
+            .zip(delayed)
+            .map(|(a, b)| (a - b).powi(2))
+            .sum::<f32>()
+            / window.iter().map(|x| x * x).sum::<f32>()
+    };
+    assert!(
+        aperiodic(&across.samples) < 0.5 * aperiodic(&inside.samples),
+        "within word: {}, across words: {}",
+        aperiodic(&inside.samples),
+        aperiodic(&across.samples)
+    );
 }

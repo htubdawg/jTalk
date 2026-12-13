@@ -533,6 +533,15 @@ fn render_voiced(
     let pitch_follow = follow(0.015);
     let expressive = performance.is_some();
     let clean = options.clean || expressive;
+    let mut word_ends = Vec::new();
+    if clean && !singing {
+        word_ends.extend(
+            plan.cues
+                .iter()
+                .filter_map(|cue| (cue.end.is_finite() && cue.end > cue.start).then_some(cue.end)),
+        );
+        word_ends.sort_unstable_by(f64::total_cmp);
+    }
     let breath_cutoff = if clean { 900.0 } else { 1400.0 };
     let breath_smoothing = 1.0 - (-TAU * breath_cutoff / rate).exp();
     let aspiration_follow = 1.0 - (-TAU * 2600.0 / rate).exp();
@@ -605,7 +614,9 @@ fn render_voiced(
     };
 
     for (index, phone) in plan.phones.iter().enumerate() {
-        let contiguous = |a: &crate::Phone, b: &crate::Phone| (a.end - b.start).abs() < 1e-8;
+        const BOUNDARY_TOLERANCE: f64 = 1e-8;
+        let contiguous =
+            |a: &crate::Phone, b: &crate::Phone| (a.end - b.start).abs() < BOUNDARY_TOLERANCE;
         let prior_phone = index
             .checked_sub(1)
             .map(|i| &plan.phones[i])
@@ -651,6 +662,13 @@ fn render_voiced(
             && !index.checked_sub(2).is_some_and(|i| {
                 plan.phones[i].symbol == "S" && contiguous(&plan.phones[i], &plan.phones[i + 1])
             });
+        let after_word_final_stop = aspirated && {
+            let boundary =
+                word_ends.partition_point(|&time| time < phone.start - BOUNDARY_TOLERANCE);
+            word_ends
+                .get(boundary)
+                .is_some_and(|&time| (time - phone.start).abs() <= BOUNDARY_TOLERANCE)
+        };
         if previous.is_none() {
             tract = [Pole::default(); 6];
             nasal_pole = Pole::default();
@@ -716,7 +734,14 @@ fn render_voiced(
         } else {
             0.05
         };
-        let voice_onset_time = onset_limit.min(duration * 0.4);
+        // Keep the coda burst, but avoid carrying a long aspiration tail
+        // from a word-final stop into the next word.
+        let (onset_fraction, aspiration_gain) = if after_word_final_stop {
+            (0.34, 0.45)
+        } else {
+            (1.0, 1.0)
+        };
+        let voice_onset_time = onset_limit.min(duration * 0.4) * onset_fraction;
         let stop_release_limit: f64 = if bilabial_stop {
             0.008
         } else if expressive {
@@ -852,7 +877,7 @@ fn render_voiced(
                     0.0
                 };
                 let onset = smooth((elapsed - delay) / (voice_onset_time - delay));
-                aspiration += 1.0 - onset;
+                aspiration += aspiration_gain * (1.0 - onset);
                 voicing *= onset;
             }
             // During B, the closed lips block the oral path. Carry a weak

@@ -47,7 +47,7 @@ target/release/jtalk sing examples/stay-with-me.musicxml --preset robot \
 
 ## Candidate checks
 
-The [reference-phrase A/B](../downloads/jTalk-reference-before-after.wav) plays
+The [earlier prosody A/B](../downloads/jTalk-reference-before-after.wav) plays
 legacy first and the preview second, separated by 0.8 seconds of added
 silence. Both renders use the desktop reference breath setting (0.73) and
 24 kHz mono PCM, and the clips are matched by RMS level. Listen for the

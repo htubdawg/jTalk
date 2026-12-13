@@ -19,6 +19,11 @@ jtalk sing examples/stay-with-me.musicxml --expressive -o vocal.wav
   to compare individual contributions. A weighted search over dictionary
   variants handles selected noun–verb stress contrasts and the weak forms
   of “the,” “to,” and “and.” Pronunciation overrides take precedence.
+- Preview intonation uses a low, level or gently falling comma ending
+  and carries its pitch into the next clause. Statements fall at the
+  end, and recognized yes/no questions retain an audible rise. Clean
+  dialogue also shortens and softens aspiration after word-final P, T,
+  and K when the next word starts immediately. The stop burst is retained.
 - Stress shapes pitch, duration, voicing level, and spectral tilt.
   Expressive output uses a fixed gain with a soft limiter so relative
   levels survive rendering. The tract uses separate response times for
@@ -34,6 +39,13 @@ are matched by RMS level. In these renders, the 1.2–3.5 kHz band gained
 9.0 dB relative to the 100–1,200 Hz band. Energy at 6–10 kHz fell 11.2 dB
 relative to the 1.2–3.5 kHz band. These ratios use 24 ms Hann windows with
 a 6 ms hop.
+
+The [statement cadence A/B](../downloads/jTalk-statement-cadence-ab.wav)
+plays the earlier expressive build followed by the revised build at
+0:13.22. Both
+use the reference phrase, a statement with a leading clause, and a
+yes/no question. Voice settings, phone durations, and 2× oversampling
+are matched. Listen at “all,” “queen,” “again,” and “there.”
 
 ## Singing
 
