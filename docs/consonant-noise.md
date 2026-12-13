@@ -55,6 +55,10 @@ plays classic first, then connected. Both use legacy pitch planning and
 the same reference phrase, breath setting (0.73), and phone timings.
 The two halves are matched by RMS level.
 
+W starts with rounded formants. Before an adjacent vowel, the target
+formants move toward that vowel during W, modeling the release of lip
+rounding. A gap ends the glide.
+
 ### Voicing and breath
 
 At a boundary between two voiced phones, both sides meet at the average of
@@ -118,14 +122,21 @@ of its energy from voicing. TH has a little more noise to preserve the
 unvoiced articulation. Other fricatives retain their own bands and levels.
 
 Steady fricatives have a rounded attack and release. Oral stops
-(`P B T D K G`) keep their noise at zero through closure and release it
-during the final 12 ms, or the final 40% if the phone is shorter than 30 ms.
-Voiced stops can carry quiet voicing during that closure. Voiced
+keep their noise at zero through closure and release it during the final
+12 ms, capped at 40% of the phone. B uses an 8 ms cap and a broad, soft
+burst. Its oral signal is blocked during closure, with weak low-frequency
+prevoicing after a contiguous voiced phone. Other voiced stops can carry
+quiet voicing during their closure. Voiced
 fricatives pulse with the glottal cycle. Affricates
 (`CH JH`) retain a longer friction tail. The robot preset turns off glottal
 breath, so it still has the noise needed to articulate these consonants.
 
 ## Verification
+
+The [W and B A/B](../downloads/jTalk-w-b-ab.wav) starts with “We will wait
+by the blue boat. Wet, bet. West, vest. Bay, pay.” and continues with the
+reference phrase. The original and revised renders use the same timings,
+voice, and pitch plan. The two halves are matched by RMS level.
 
 The first breath and dental-fricative pass (`7b96cd3`) produced these
 results against `ed4c698` at 48 kHz:

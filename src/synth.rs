@@ -137,9 +137,9 @@ fn consonant(symbol: &str) -> Profile {
         "N" | "EN" => ([280., 1650., 2350.], 0.29, 0.0, 0., Steady),
         "NG" => ([300., 2050., 2650.], 0.24, 0.0, 0., Steady),
         "R" => ([320., 1300., 1640.], 0.76, 0.0, 0., Steady),
-        "W" => ([290., 750., 2400.], 0.76, 0.0, 0., Steady),
+        "W" => ([270., 630., 2200.], 0.52, 0.0, 0., Steady),
         "Y" => ([280., 2260., 3000.], 0.76, 0.0, 0., Steady),
-        "B" => ([230., 900., 2300.], 0.22, 0.18, 1050., StopRelease),
+        "B" => ([230., 900., 2300.], 0.14, 0.13, 1050., StopRelease),
         "D" => ([230., 1750., 2700.], 0.22, 0.18, 3300., StopRelease),
         "G" => ([230., 1950., 2450.], 0.22, 0.18, 2200., StopRelease),
         "P" => ([300., 900., 2300.], 0.0, 0.23, 1050., StopRelease),
@@ -168,6 +168,7 @@ fn consonant(symbol: &str) -> Profile {
         noise_width: match symbol {
             "S" | "Z" | "DH" => 1100.0,
             "TH" | "T" => 1200.0,
+            "B" => 1950.0,
             _ => 1750.0,
         },
         noise_envelope,
@@ -409,6 +410,7 @@ fn render_voiced(
     };
     let follow = |seconds: f64| 1.0 - (-1.0 / (seconds * rate)).exp();
     let formant_follow = follow(0.012);
+    let glide_follow = follow(0.008);
     let nasal_follow = follow(0.018);
     let pitch_follow = follow(0.015);
     let breath_smoothing = 1.0 - (-TAU * 1400.0 / rate).exp();
@@ -481,6 +483,20 @@ fn render_voiced(
         let next_phone = plan.phones.get(index + 1).filter(|p| contiguous(phone, p));
         let next = next_phone.map(|p| profile(&p.symbol));
         let mut shape = profile(&phone.symbol);
+        let w_vowel = next.filter(|following| phone.symbol == "W" && following.vowel);
+        let phone_formant_follow = if w_vowel.is_some() {
+            glide_follow
+        } else {
+            formant_follow
+        };
+        if let Some(vowel) = w_vowel {
+            // Release lip rounding during W itself, into the vowel it leads to.
+            for (band, mix) in [0.62, 0.90, 0.70].into_iter().enumerate() {
+                shape.last[band] = lerp(shape.first[band], vowel.first[band], mix);
+            }
+        }
+        let bilabial_stop = phone.symbol == "B";
+        let prevoiced_b = bilabial_stop && previous.is_some_and(|profile| profile.voice > 0.0);
         // H is aspiration shaped by the vocal tract of the following sound.
         if shape.aspiration > 0.0
             && let Some(following) = next
@@ -537,13 +553,19 @@ fn render_voiced(
         let start = (phone.start * rate).round() as usize;
         let end = ((phone.end * rate).round() as usize).min(frames);
         let voice_onset_time = 0.05_f64.min(duration * 0.4);
+        let stop_release_time = (if bilabial_stop { 0.008_f64 } else { 0.012 }).min(duration * 0.4);
         for (frame, sample) in samples.iter_mut().enumerate().take(end).skip(start) {
             let time = frame as f64 / rate;
             let elapsed = (time - phone.start).max(0.0);
             let remaining = (phone.end - time).max(0.0);
-            let tail = smooth(
-                (elapsed - (duration - 0.16).max(duration * 0.42)) / (duration * 0.42).min(0.14),
-            );
+            let tail = if w_vowel.is_some() {
+                smooth((elapsed / duration - 0.12) / 0.76)
+            } else {
+                smooth(
+                    (elapsed - (duration - 0.16).max(duration * 0.42))
+                        / (duration * 0.42).min(0.14),
+                )
+            };
 
             // Pitch: the planned contour with rounded corners, then slow
             // wander, per-cycle jitter and vibrato.
@@ -620,9 +642,22 @@ fn render_voiced(
                 aspiration += 1.0 - onset;
                 voicing *= onset;
             }
+            // During B, the closed lips block the oral path. Carry a weak
+            // low-frequency voicing bar through closure after voiced sounds.
+            let oral_opening = if bilabial_stop {
+                smooth(1.0 - remaining / stop_release_time)
+            } else {
+                1.0
+            };
+            let closure_voice = if prevoiced_b {
+                0.012 * (TAU * phase).sin() * attack * (1.0 - oral_opening)
+            } else {
+                0.0
+            };
             // Breath follows glottal opening and goes through the vocal tract.
-            let excitation = voicing * (source + breath * flow * voice.breath * breath_gain)
-                + aspiration * ASPIRATION * white;
+            let excitation = oral_opening
+                * (voicing * (source + breath * flow * voice.breath * breath_gain)
+                    + aspiration * ASPIRATION * white);
 
             // Approach the next articulation during the end of the vowel.
             let progress = anticipation
@@ -634,7 +669,7 @@ fn render_voiced(
                     target = lerp(target, shift.formants[band], shift.mix[band] * progress);
                 }
                 let target = target * voice.formant_scale;
-                *formant += formant_follow * (target - *formant);
+                *formant += phone_formant_follow * (target - *formant);
             }
             let mut zero_target = if shape.nasal > 0.0 {
                 shape.nasal * voice.formant_scale
@@ -669,9 +704,7 @@ fn render_voiced(
                         attack * release * smooth((elapsed / duration - 0.48) / 0.18)
                     }
                     NoiseEnvelope::StopRelease => {
-                        // Keep the closure quiet and cap the release even in a long note.
-                        let length = 0.012_f64.min(duration * 0.4);
-                        let progress = 1.0 - remaining / length;
+                        let progress = 1.0 - remaining / stop_release_time;
                         smooth(progress / 0.18) * smooth((1.0 - progress) / 0.82)
                     }
                 };
@@ -682,14 +715,15 @@ fn render_voiced(
                     turbulence_skirt.next(band, noise_center, shape.noise_width * 2.0, rate);
                 noise = shape.noise * envelope * noise_gain * 1.7 * shaped;
                 // Voiced fricatives pulse with the glottal cycle.
-                if shape.voice > 0.0 {
+                if shape.voice > 0.0 && !bilabial_stop {
                     noise *= 0.5 + 1.6 * flow;
                 }
             }
             // Fade the tract at the edges of a phrase so its ringing is not cut off.
             let edge = if previous.is_none() { attack } else { 1.0 }
                 * if next.is_none() { release } else { 1.0 };
-            *sample = (TRACT_GAIN * tract_out * edge + noise) as f32;
+            *sample =
+                ((TRACT_GAIN * tract_out * oral_opening + closure_voice) * edge + noise) as f32;
         }
     }
     finish(&mut samples, voice.gain);

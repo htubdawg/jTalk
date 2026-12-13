@@ -330,6 +330,107 @@ fn connected_velar_release_is_brighter_before_a_front_vowel() {
 }
 
 #[test]
+fn w_opens_toward_the_adjacent_vowel_during_its_own_phone() {
+    let rate = 48_000;
+    let mut plan = Plan {
+        phones: vec![
+            Phone {
+                symbol: "W".into(),
+                start: 0.0,
+                end: 0.055,
+            },
+            Phone {
+                symbol: "AE".into(),
+                start: 0.055,
+                end: 0.20,
+            },
+        ],
+        duration: 0.20,
+        ..Plan::default()
+    };
+    let voice = Voice {
+        gain: 0.35,
+        ..Voice::robot()
+    };
+    let brightness = |samples: &[f32]| {
+        let movement: f32 = samples
+            .windows(2)
+            .map(|pair| (pair[1] - pair[0]).powi(2))
+            .sum();
+        let energy: f32 = samples.iter().map(|sample| sample * sample).sum();
+        movement / energy
+    };
+    let front = render(&plan, voice, rate).unwrap();
+    plan.phones[1].symbol = "UW".into();
+    let back = render(&plan, voice, rate).unwrap();
+    // Both windows are inside W, before either following vowel starts.
+    let early = (brightness(&front.samples[240..624]) - brightness(&back.samples[240..624])).abs();
+    let front_late = brightness(&front.samples[1728..2592]);
+    let back_late = brightness(&back.samples[1728..2592]);
+    assert!(
+        front_late > 1.2 * back_late && front_late - back_late > 4.0 * early,
+        "early difference {early}, late front {front_late}, late back {back_late}"
+    );
+}
+
+#[test]
+fn b_has_a_closed_oral_interval_and_can_carry_quiet_prevoicing() {
+    let rate = 48_000;
+    let voice = Voice {
+        gain: 0.35,
+        ..Voice::robot()
+    };
+    let mut plan = Plan {
+        phones: vec![
+            Phone {
+                symbol: "B".into(),
+                start: 0.100,
+                end: 0.157,
+            },
+            Phone {
+                symbol: "AE".into(),
+                start: 0.157,
+                end: 0.282,
+            },
+        ],
+        duration: 0.282,
+        ..Plan::default()
+    };
+    let initial = render(&plan, voice, rate).unwrap();
+    let closure = 5760..7008; // 120–146 ms, within B.
+    assert!(
+        initial.samples[closure.clone()]
+            .iter()
+            .all(|sample| *sample == 0.0)
+    );
+    assert!(
+        initial.samples[7200..7536]
+            .iter()
+            .any(|sample| sample.abs() > 0.002)
+    );
+
+    plan.phones.insert(
+        0,
+        Phone {
+            symbol: "AA".into(),
+            start: 0.0,
+            end: 0.100,
+        },
+    );
+    let intervocalic = render(&plan, voice, rate).unwrap();
+    let rms = |samples: &[f32]| {
+        (samples.iter().map(|sample| sample * sample).sum::<f32>() / samples.len() as f32).sqrt()
+    };
+    let closure = &intervocalic.samples[closure];
+    assert!(rms(closure) > 0.0 && rms(closure) < 0.18 * rms(&intervocalic.samples[1920..3840]));
+    let crossings = closure
+        .windows(2)
+        .filter(|pair| pair[0].signum() != pair[1].signum())
+        .count();
+    assert!((6..=8).contains(&crossings), "{crossings}");
+}
+
+#[test]
 fn each_reference_phone_can_be_rendered() {
     assert_eq!(PHONE_SYMBOLS.len(), 44);
     for &symbol in PHONE_SYMBOLS.iter().chain(PHONE_VARIANTS) {
