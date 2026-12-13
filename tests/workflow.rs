@@ -521,6 +521,40 @@ fn b_has_a_closed_oral_interval_and_can_carry_quiet_prevoicing() {
 }
 
 #[test]
+fn voiced_stop_closure_does_not_cut_the_preceding_waveform() {
+    let rate = 48_000;
+    let plan = Plan {
+        phones: vec![
+            Phone {
+                symbol: "AA".into(),
+                start: 0.0,
+                end: 0.10,
+            },
+            Phone {
+                symbol: "B".into(),
+                start: 0.10,
+                end: 0.17,
+            },
+        ],
+        duration: 0.17,
+        ..Plan::default()
+    };
+    for speech_hz in [117.0, 135.0, 161.0] {
+        let voice = Voice {
+            speech_hz,
+            ..Voice::robot()
+        };
+        let audio = render(&plan, voice, rate).unwrap();
+        let closure = 4800;
+        let vowel_peak = audio.samples[3840..4320]
+            .iter()
+            .fold(0.0_f32, |peak, sample| peak.max(sample.abs()));
+        let jump = (audio.samples[closure] - audio.samples[closure - 1]).abs();
+        assert!(jump < 0.001 * vowel_peak, "pitch {speech_hz}, jump {jump}");
+    }
+}
+
+#[test]
 fn contextual_timing_retimes_the_same_phones_cues_and_pitch_targets() {
     let mut pronunciations = Pronunciations::default();
     pronunciations.insert("jtalk", "JH EY1 T AO1 K").unwrap();
@@ -735,9 +769,9 @@ fn default_dialogue_breath_is_present_below_voicing() {
     let clean = aperiodic(0.73, true);
     assert!(dry < 1e-6, "{dry}");
     assert!(default > 1e-7 && default < 1e-3, "{default}");
-    assert!(desktop > default && desktop < 0.1, "{desktop}");
+    assert!(desktop > default && desktop < 0.003, "{desktop}");
     assert!(
-        clean > 1e-7 && clean < desktop * 0.30,
+        clean > 1e-7 && clean < desktop,
         "classic {desktop}, clean {clean}"
     );
 

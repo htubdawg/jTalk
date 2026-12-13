@@ -1,5 +1,37 @@
 # Investigating the static in jTalk dialogue
 
+## Follow-up on desktop breath and closure clicks
+
+Listening feedback on the S/Z trial below reported added high-pitched
+hiss and persistent static. The trial was an offline comparison. The
+desktop renderer needed its own test because it uses classic dialogue
+at 48 kHz and defaults to 73% Breath.
+
+Muting only glottal breath at that setting put the isolated breath
+layer at −12.6 dB relative to the full 1–3 kHz band. Applying the
+existing dialogue breath curve in classic mode brought that down to
+−27.0 dB. The spectral shape of breath in classic dialogue and the
+Breath slider's control of the glottal pulse are retained.
+[Praat's KlattGrid](https://github.com/praat/praat/blob/master/dwtools/KlattGrid.cpp#L1042)
+also models breathiness during the open phase of the glottal cycle
+as an independently controlled noise source.
+
+The expressive render also contained clicks with glottal breath,
+aspiration, and consonant turbulence muted. They lined up with the
+onset of closed B, D, and G stops. The previous phone could carry
+substantial oral output right up to the instant that the stop
+clamped it to zero. The renderer now tapers that oral output over
+the last 6 ms of the preceding phone, capped at a quarter of its
+duration. On the expressive reference phrase, the largest peak
+above 3 kHz within 0.4 ms of a stop closure fell from 0.0421 to
+0.00005 of full scale.
+
+The [desktop-settings A/B](../downloads/jTalk-breath-ab.wav) uses the
+same test phrase with the actual classic dialogue settings. The
+level-matched revised render starts at **12.84 seconds**.
+
+## Earlier S/Z investigation
+
 The released reference phrase concentrates S and Z turbulence in a
 much narrower band than the small set of labeled speech recordings
 examined here. That gives us a specific cause to test for the static

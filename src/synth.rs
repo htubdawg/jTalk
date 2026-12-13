@@ -575,7 +575,9 @@ fn render_voiced(
     let breath_cutoff = if clean { 900.0 } else { 1400.0 };
     let breath_smoothing = 1.0 - (-TAU * breath_cutoff / rate).exp();
     let aspiration_follow = 1.0 - (-TAU * 2600.0 / rate).exp();
-    let breath_level = if clean_dialogue {
+    // The desktop's classic dialogue renderer also needs a bounded breath
+    // layer at high slider settings. The glottal pulse still follows Breath.
+    let breath_level = if !singing {
         voice.breath / (1.0 + 6.0 * voice.breath)
     } else if clean {
         voice.breath / (1.0 + 2.1 * voice.breath)
@@ -672,8 +674,10 @@ fn render_voiced(
             }
         }
         let bilabial_stop = phone.symbol == "B";
-        let closed_voiced_stop =
-            bilabial_stop || (expressive && matches!(phone.symbol.as_str(), "D" | "G"));
+        let has_oral_closure =
+            |symbol: &str| symbol == "B" || (expressive && matches!(symbol, "D" | "G"));
+        let closed_voiced_stop = has_oral_closure(&phone.symbol);
+        let closing_into_stop = !singing && next_phone.is_some_and(|p| has_oral_closure(&p.symbol));
         let prevoiced_stop =
             closed_voiced_stop && previous.is_some_and(|profile| profile.voice > 0.0);
         let accent = performance
@@ -725,6 +729,7 @@ fn render_voiced(
         let mut secondary_turbulence = Resonator::default();
         let mut frication_low = 0.0;
         let duration = phone.end - phone.start;
+        let oral_close_time = 0.006_f64.min(duration * 0.25);
         let connected = options.articulation == SpeechArticulation::Connected;
         let following = next_phone.zip(next);
         let anticipation = if connected && shape.vowel {
@@ -1031,7 +1036,15 @@ fn render_voiced(
             // Fade the tract at the edges of a phrase so its ringing is not cut off.
             let edge = if previous.is_none() { attack } else { 1.0 }
                 * if next.is_none() { release } else { 1.0 };
-            let mut value = (TRACT_GAIN * tract_out * oral_opening + closure_voice) * edge + noise;
+            // Close the oral output before the next stop clamps it to zero.
+            // Otherwise the remaining vowel waveform is cut at an arbitrary phase.
+            let oral_exit = if closing_into_stop {
+                smooth(remaining / oral_close_time)
+            } else {
+                1.0
+            };
+            let mut value =
+                (TRACT_GAIN * tract_out * oral_opening * oral_exit + closure_voice) * edge + noise;
             if let Some(performance) = performance {
                 let db = performance.dynamic_db(time, &mut dynamic_index);
                 value *= 10.0_f64.powf((3.2 * stress + db) / 20.0);
