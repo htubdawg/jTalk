@@ -1091,13 +1091,13 @@ fn shout_blend_keeps_upper_midrange_in_balance() {
     )
     .unwrap();
     let rate = 48_000;
-    let render_delivery = |delivery| {
+    let render_delivery = |delivery, articulation| {
         render_with_delivery(
             RenderInput::Performance(&performance),
             voice,
             rate,
             RenderOptions {
-                articulation: SpeechArticulation::Connected,
+                articulation,
                 oversample: true,
                 ..RenderOptions::default()
             },
@@ -1105,10 +1105,19 @@ fn shout_blend_keeps_upper_midrange_in_balance() {
         )
         .unwrap()
     };
-    let normal = render_delivery(SpeechDelivery::Normal);
-    let shout = render_delivery(SpeechDelivery::Shout);
+    let normal = render_delivery(SpeechDelivery::Normal, SpeechArticulation::Connected);
+    let shout = render_delivery(SpeechDelivery::Shout, SpeechArticulation::Connected);
     let presence = |samples: &[f32]| {
-        band_power(samples, 2000..4000, rate) / band_power(samples, 100..1000, rate)
+        let (upper, lower) = samples.chunks_exact((rate / 100) as usize).fold(
+            (0.0, 0.0),
+            |(upper, lower), frame| {
+                (
+                    upper + band_power(frame, 2000..4000, rate),
+                    lower + band_power(frame, 100..1000, rate),
+                )
+            },
+        );
+        upper / lower
     };
     let relative_presence = presence(&shout.samples) / presence(&normal.samples);
     assert!(
@@ -1119,6 +1128,26 @@ fn shout_blend_keeps_upper_midrange_in_balance() {
     assert!((pause(&normal) - pause(&shout)).abs() < 1e-9);
     assert!(shout.cues[0].end + 0.03 < normal.cues[0].end);
     assert!(shout.samples.len() + 4_800 < normal.samples.len());
+
+    let classic = render_delivery(SpeechDelivery::Shout, SpeechArticulation::Classic);
+    assert_eq!(classic.samples.len(), shout.samples.len());
+    assert!((pause(&classic) - pause(&shout)).abs() < 1e-9);
+    let quiet_frames = |audio: &jtalk::Audio| {
+        let width = (rate / 200) as usize;
+        let power = |frame: &[f32]| frame.iter().map(|x| x * x).sum::<f32>();
+        let peak = audio
+            .samples
+            .chunks_exact(width)
+            .map(power)
+            .fold(0.0_f32, f32::max);
+        let start = (audio.cues[1].start * f64::from(rate)).round() as usize;
+        let end = (audio.cues[3].end * f64::from(rate)).round() as usize;
+        audio.samples[start..end]
+            .chunks_exact(width)
+            .filter(|frame| power(frame) < peak * 10.0_f32.powf(-3.5))
+            .count()
+    };
+    assert!(quiet_frames(&shout) + 10 < quiet_frames(&classic));
 }
 
 #[test]

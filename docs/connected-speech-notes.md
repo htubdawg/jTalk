@@ -117,6 +117,23 @@ low-energy stretches are still about 50 and 125 ms, using the same
 grouping as a control for the opening break. A reference-guided
 render is still needed to test the cadence inside “come back here.”
 
+## Connected timing inside the call
+
+The [connected timing A/B](../downloads/jTalk-shout-connected.wav)
+compares two renders of “Wait! Come back here!” using the same
+voice and phrase pause. The revised connected shout moves time
+from the B closure in M–B joins and from K–H into adjacent voiced
+sounds. The pitch targets follow the redistributed phone times,
+and the combined duration of each join stays the same. The earlier
+nasal and release envelopes still shape the sound at those joins.
+
+The revised take starts at **0:02.35**. Both takes are 1.546 seconds
+and matched to −22 LUFS. Using the same quiet-window measurement,
+the 50 ms stretch at “come back” no longer registers as a sustained
+dip, and the 125 ms stretch at “back here” falls to 55 ms. The
+opening break has the same measured length. “Come. Back. Walk.
+Home. Walk in.” renders sample for sample as before.
+
 ## Source notes
 
 The public CHIMERA and Praat sources were accessible during this review.

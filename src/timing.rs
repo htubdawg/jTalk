@@ -1,5 +1,5 @@
 use crate::Plan;
-use crate::english::{Sound, is_function_word};
+use crate::english::{Sound, is_function_word, is_nucleus};
 use crate::timing_coefficients::{LOG_ADJUSTMENTS, log_baseline};
 
 /// Select the phone duration model used for dialogue.
@@ -75,9 +75,9 @@ pub(crate) fn append_durations(phrase: &[(&str, Vec<Sound>)], durations: &mut Ve
 }
 
 /// Give shouted stops less time in closure while preserving phrase gaps.
-pub(crate) fn retime_shout(plan: &Plan) -> Option<Plan> {
+pub(crate) fn retime_shout(plan: &Plan, connected: bool) -> Option<Plan> {
     let is_stop = |symbol: &str| matches!(symbol, "P" | "T" | "K" | "B" | "D" | "G");
-    let durations: Vec<_> = plan
+    let mut durations: Vec<_> = plan
         .phones
         .iter()
         .enumerate()
@@ -99,6 +99,9 @@ pub(crate) fn retime_shout(plan: &Plan) -> Option<Plan> {
             (span > closure).then_some(span - 0.60 * (span - closure))
         })
         .collect();
+    if connected {
+        redistribute_shout_joins(plan, &mut durations);
+    }
     if durations.iter().all(Option::is_none) {
         return None;
     }
@@ -127,6 +130,63 @@ pub(crate) fn retime_shout(plan: &Plan) -> Option<Plan> {
         changed.time = remap(original.time);
     }
     Some(adjusted)
+}
+
+/// Move time out of quiet closures and into the neighboring voiced sounds.
+/// The full span of each join stays the same, including its original phrase gaps.
+fn redistribute_shout_joins(plan: &Plan, durations: &mut [Option<f64>]) {
+    let contiguous = |phones: &[crate::Phone]| {
+        phones
+            .windows(2)
+            .all(|pair| (pair[0].end - pair[1].start).abs() < 1e-8)
+    };
+    let duration = |index: usize, durations: &[Option<f64>]| {
+        let phone = &plan.phones[index];
+        durations[index].unwrap_or(phone.end - phone.start)
+    };
+    for (index, phones) in plan.phones.windows(3).enumerate() {
+        let [nasal, stop, vowel] = phones else {
+            unreachable!();
+        };
+        if !matches!(nasal.symbol.as_str(), "M" | "EM")
+            || stop.symbol != "B"
+            || !is_nucleus(&vowel.symbol)
+            || !contiguous(phones)
+        {
+            continue;
+        }
+        let stop = duration(index + 1, durations);
+        let transfer = (stop - 0.028).clamp(0.0, 0.035);
+        if transfer > 0.0 {
+            durations[index] = Some(duration(index, durations) + 0.35 * transfer);
+            durations[index + 1] = Some(stop - transfer);
+            durations[index + 2] = Some(duration(index + 2, durations) + 0.65 * transfer);
+        }
+    }
+    for (index, phones) in plan.phones.windows(4).enumerate() {
+        let [leading, stop, breath, following] = phones else {
+            unreachable!();
+        };
+        if stop.symbol != "K"
+            || breath.symbol != "HH"
+            || !is_nucleus(&leading.symbol)
+            || !is_nucleus(&following.symbol)
+            || !contiguous(phones)
+        {
+            continue;
+        }
+        let stop = duration(index + 1, durations);
+        let breath = duration(index + 2, durations);
+        let stop_transfer = (stop - 0.030).clamp(0.0, 0.045);
+        let breath_transfer = (breath - 0.030).clamp(0.0, 0.035);
+        let transfer = stop_transfer + breath_transfer;
+        if transfer > 0.0 {
+            durations[index] = Some(duration(index, durations) + 0.60 * transfer);
+            durations[index + 1] = Some(stop - stop_transfer);
+            durations[index + 2] = Some(breath - breath_transfer);
+            durations[index + 3] = Some(duration(index + 3, durations) + 0.40 * transfer);
+        }
+    }
 }
 
 /// Retiming after pitch planning keeps the original contour independent of
