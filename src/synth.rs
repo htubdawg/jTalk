@@ -671,11 +671,11 @@ fn render_voiced(
     // A breathier voice keeps the glottis open longer in each cycle.
     let open_quotient = if singing { 0.5 } else { 0.55 } + 0.2 * voice.breath;
     let open_quotient = if shout {
-        0.47 + 0.05 * voice.breath
+        0.43 + 0.05 * voice.breath
     } else {
         open_quotient
     };
-    let opening = open_quotient * if shout { 0.69 } else { 0.65 };
+    let opening = open_quotient * if shout { 0.71 } else { 0.65 };
     // Pressed voices are brighter than breathy ones.
     let presence = if singing {
         1.6
@@ -686,6 +686,7 @@ fn render_voiced(
     } * (1.0 - 0.6 * voice.breath);
     let presence_follow = 1.0 - (-TAU * 1000.0 / rate).exp();
     let mut source_low = 0.0;
+    let mut shout_presence_low = 0.0;
     // Jitter also scales shimmer and slow pitch wander; 1.0 at the default.
     let roughness = voice.jitter_cents / 3.0;
     // Fixed-width filters admit a smaller fraction of white noise at higher rates.
@@ -790,6 +791,7 @@ fn render_voiced(
             }
             previous_flow = 0.0;
             source_low = 0.0;
+            shout_presence_low = 0.0;
             smoothed_hz = 0.0;
         }
         // Start each consonant with fresh filters so a fricative cannot
@@ -985,9 +987,10 @@ fn render_voiced(
                     0.5 - 0.5 * (PI * phase / opening).cos()
                 } else if phase < open_quotient {
                     if shout {
-                        // Round the end of the faster closure so the derivative
-                        // returns smoothly to zero each cycle.
-                        0.5 + 0.5 * (PI * (phase - opening) / (open_quotient - opening)).cos()
+                        // A fast late closure excites more harmonics while the
+                        // flow derivative still reaches zero at both endpoints.
+                        let closure = (phase - opening) / (open_quotient - opening);
+                        (1.0 - closure.powi(3)).powi(2)
                     } else {
                         (FRAC_PI_2 * (phase - opening) / (open_quotient - opening)).cos()
                     }
@@ -998,11 +1001,15 @@ fn render_voiced(
                 previous_flow = flow;
                 // A high shelf lifts the source above about 1 kHz for presence.
                 source_low += presence_follow * (slope - source_low);
-                (
-                    (1.0 + 2.0 * vocal_effort)
-                        * (slope + presence * (1.0 + 0.38 * stress) * (slope - source_low)),
-                    flow,
-                )
+                let high = slope - source_low;
+                let mut source = slope + presence * (1.0 + 0.38 * stress) * high;
+                if shout {
+                    // Flatten the spectral tilt of the vibration while it still
+                    // passes through the normal mouth and throat filters.
+                    shout_presence_low += presence_follow * (high - shout_presence_low);
+                    source += 2.1 * (high - shout_presence_low);
+                }
+                ((1.0 + 2.0 * vocal_effort) * source, flow)
             };
             let white = random();
             breath += breath_smoothing * (white - breath);

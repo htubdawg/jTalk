@@ -949,6 +949,62 @@ fn expressive_song_fits_consonants_around_the_original_score() {
     assert!(audio.samples.iter().all(|sample| sample.is_finite()));
 }
 
+fn band_power(samples: &[f32], frequencies: std::ops::Range<usize>, rate: u32) -> f64 {
+    frequencies
+        .step_by(100)
+        .map(|hz| {
+            let angle = std::f64::consts::TAU * hz as f64 / f64::from(rate);
+            let coefficient = 2.0 * angle.cos();
+            let mut previous = 0.0;
+            let mut older = 0.0;
+            for (i, &sample) in samples.iter().enumerate() {
+                let t = i as f64 / (samples.len() - 1) as f64;
+                let window = 0.5 - 0.5 * (std::f64::consts::TAU * t).cos();
+                let next = f64::from(sample) * window + coefficient * previous - older;
+                older = previous;
+                previous = next;
+            }
+            previous * previous + older * older - coefficient * previous * older
+        })
+        .sum::<f64>()
+}
+
+#[test]
+fn shouted_dialogue_has_more_upper_midrange_than_normal_speech() {
+    let voice = Voice {
+        breath: 0.73,
+        ..Voice::default()
+    };
+    let performance = plan_expressive_speech(
+        "Wait! Come back here!",
+        voice,
+        &Pronunciations::default(),
+        SpeechPlanOptions {
+            speed: 1.0,
+            prosody: SpeechProsody::Preview,
+            timing: SpeechTiming::Contextual,
+        },
+    )
+    .unwrap();
+    let rate = 48_000;
+    let presence = |delivery| {
+        let audio = render_with_delivery(
+            RenderInput::Performance(&performance),
+            voice,
+            rate,
+            RenderOptions {
+                articulation: SpeechArticulation::Connected,
+                oversample: true,
+                ..RenderOptions::default()
+            },
+            delivery,
+        )
+        .unwrap();
+        band_power(&audio.samples, 2000..4000, rate) / band_power(&audio.samples, 100..1000, rate)
+    };
+    assert!(presence(SpeechDelivery::Shout) > 1.5 * presence(SpeechDelivery::Normal));
+}
+
 #[test]
 fn sibilant_preserves_its_band_without_a_strong_high_frequency_tail() {
     let rate = 48_000;
@@ -959,34 +1015,15 @@ fn sibilant_preserves_its_band_without_a_strong_high_frequency_tail() {
     let plan = plan_speech("Stay", voice, 1.0, &Pronunciations::default()).unwrap();
     let audio = render(&plan, voice, rate).unwrap();
     let samples = &audio.samples[576..2880];
-    let band_power = |samples: &[f32], frequencies: std::ops::Range<usize>| {
-        frequencies
-            .step_by(100)
-            .map(|hz| {
-                let angle = std::f64::consts::TAU * hz as f64 / f64::from(rate);
-                let coefficient = 2.0 * angle.cos();
-                let mut previous = 0.0;
-                let mut older = 0.0;
-                for (i, &sample) in samples.iter().enumerate() {
-                    let t = i as f64 / (samples.len() - 1) as f64;
-                    let window = 0.5 - 0.5 * (std::f64::consts::TAU * t).cos();
-                    let next = f64::from(sample) * window + coefficient * previous - older;
-                    older = previous;
-                    previous = next;
-                }
-                previous * previous + older * older - coefficient * previous * older
-            })
-            .sum::<f64>()
-    };
-    let articulation = band_power(samples, 3500..6000);
-    let fizz = band_power(samples, 8000..20_000);
+    let articulation = band_power(samples, 3500..6000, rate);
+    let fizz = band_power(samples, 8000..20_000, rate);
     assert!(articulation > 1.0);
     assert!(fizz / articulation < 0.01);
 
     let clean = render_clean(&plan, voice, rate, SpeechArticulation::Classic).unwrap();
     let clean_samples = &clean.samples[576..2880];
-    let clean_articulation = band_power(clean_samples, 3500..6000);
-    let clean_fizz = band_power(clean_samples, 8000..20_000);
+    let clean_articulation = band_power(clean_samples, 3500..6000, rate);
+    let clean_fizz = band_power(clean_samples, 8000..20_000, rate);
     assert!(clean_articulation > 0.65 * articulation);
     assert!(clean_fizz / clean_articulation < 0.8 * fizz / articulation);
 }
