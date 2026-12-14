@@ -1,4 +1,4 @@
-use std::f64::consts::{FRAC_PI_2, PI, TAU};
+use std::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_2, PI, TAU};
 use std::io::Write;
 
 use crate::decimate::decimate_twofold;
@@ -473,31 +473,43 @@ impl Zero {
     }
 }
 
-/// A Butterworth low-pass on the turbulence path, reset for each phone.
-struct TurbulenceLowpass {
-    b0: f64,
-    a1: f64,
-    a2: f64,
+/// A second-order section in transposed direct form II.
+struct Biquad {
+    numerator: [f64; 3],
+    feedback: [f64; 2],
     state: [f64; 2],
 }
 
-impl TurbulenceLowpass {
-    fn new(cutoff: f64, rate: f64, damping: f64) -> Self {
+impl Biquad {
+    fn lowpass(cutoff: f64, rate: f64, damping: f64) -> Self {
         let (sin, cos) = (TAU * cutoff / rate).sin_cos();
         let alpha = sin * damping;
         let scale = 1.0 / (1.0 + alpha);
+        let b0 = 0.5 * (1.0 - cos) * scale;
         Self {
-            b0: 0.5 * (1.0 - cos) * scale,
-            a1: -2.0 * cos * scale,
-            a2: (1.0 - alpha) * scale,
+            numerator: [b0, 2.0 * b0, b0],
+            feedback: [-2.0 * cos * scale, (1.0 - alpha) * scale],
+            state: [0.0; 2],
+        }
+    }
+
+    fn bandpass(center: f64, rate: f64, quality: f64) -> Self {
+        let (sin, cos) = (TAU * center / rate).sin_cos();
+        let alpha = sin / (2.0 * quality);
+        let scale = 1.0 / (1.0 + alpha);
+        Self {
+            numerator: [alpha * scale, 0.0, -alpha * scale],
+            feedback: [-2.0 * cos * scale, (1.0 - alpha) * scale],
             state: [0.0; 2],
         }
     }
 
     fn next(&mut self, input: f64) -> f64 {
-        let output = self.b0 * input + self.state[0];
-        self.state[0] = 2.0 * self.b0 * input - self.a1 * output + self.state[1];
-        self.state[1] = self.b0 * input - self.a2 * output;
+        let [b0, b1, b2] = self.numerator;
+        let [a1, a2] = self.feedback;
+        let output = b0 * input + self.state[0];
+        self.state[0] = b1 * input - a1 * output + self.state[1];
+        self.state[1] = b2 * input - a2 * output;
         output
     }
 }
@@ -598,7 +610,13 @@ fn render_voiced(
     let whisper = delivery == SpeechDelivery::Whisper;
     let shout = delivery == SpeechDelivery::Shout;
     // The preferred listening sample puts dialogue turbulence at -18 dB.
-    let consonant_gain = if singing { 1.0 } else { 0.125_892_541_179_417 };
+    let consonant_gain = if singing {
+        1.0
+    } else if whisper {
+        0.084
+    } else {
+        0.125_892_541_179_417
+    };
     let mut word_ends = Vec::new();
     if clean_dialogue {
         word_ends.extend(
@@ -613,6 +631,8 @@ fn render_voiced(
     let aspiration_follow = 1.0 - (-TAU * 2600.0 / rate).exp();
     let whisper_high_pass = 1.0 - (-TAU * 400.0 / rate).exp();
     let whisper_low_pass = 1.0 - (-TAU * 3000.0 / rate).exp();
+    let mut whisper_filter = whisper.then(|| Biquad::lowpass(2450.0, rate, FRAC_1_SQRT_2));
+    let mut shout_filter = shout.then(|| Biquad::bandpass(1650.0, rate, 1.3));
     // The desktop's classic dialogue renderer also needs a bounded breath
     // layer at high slider settings. The glottal pulse still follows Breath.
     let breath_level = if !singing {
@@ -659,7 +679,7 @@ fn render_voiced(
     // A breathier voice keeps the glottis open longer in each cycle.
     let open_quotient = if singing { 0.5 } else { 0.55 } + 0.2 * voice.breath;
     let open_quotient = if shout {
-        0.43 + 0.08 * voice.breath
+        0.40 + 0.06 * voice.breath
     } else {
         open_quotient
     };
@@ -668,7 +688,7 @@ fn render_voiced(
     let presence = if singing {
         1.6
     } else if shout {
-        2.2
+        4.0
     } else {
         1.0
     } * (1.0 - 0.6 * voice.breath);
@@ -771,6 +791,12 @@ fn render_voiced(
             aspirate_low = 0.0;
             whisper_low = 0.0;
             whisper_air = 0.0;
+            if let Some(filter) = &mut whisper_filter {
+                filter.state = [0.0; 2];
+            }
+            if let Some(filter) = &mut shout_filter {
+                filter.state = [0.0; 2];
+            }
             previous_flow = 0.0;
             source_low = 0.0;
             smoothed_hz = 0.0;
@@ -806,9 +832,9 @@ fn render_voiced(
             let cutoff = (1.10 * noise_center).clamp(3600.0, rate * 0.43);
             // Three second-order sections at the sixth-order Butterworth poles.
             [
-                TurbulenceLowpass::new(cutoff, rate, (PI / 12.0).cos()),
-                TurbulenceLowpass::new(cutoff, rate, (PI / 4.0).cos()),
-                TurbulenceLowpass::new(cutoff, rate, (5.0 * PI / 12.0).cos()),
+                Biquad::lowpass(cutoff, rate, (PI / 12.0).cos()),
+                Biquad::lowpass(cutoff, rate, (PI / 4.0).cos()),
+                Biquad::lowpass(cutoff, rate, (5.0 * PI / 12.0).cos()),
             ]
         });
         let sibilant = matches!(phone.symbol.as_str(), "S" | "Z" | "SH" | "ZH");
@@ -891,7 +917,7 @@ fn render_voiced(
                 // wander, per-cycle jitter and vibrato.
                 let target_hz = f0(time, &mut pitch_index);
                 let target_hz = if shout {
-                    (target_hz * 1.43).min(rate * 0.4)
+                    (target_hz * (1.0 + 0.08 * stress)).min(rate * 0.4)
                 } else {
                     target_hz
                 };
@@ -1015,11 +1041,11 @@ fn render_voiced(
             } else {
                 0.0
             };
-            let phonation = if whisper {
+            let phonation = if let Some(filter) = &mut whisper_filter {
                 // In a whisper the glottis passes shaped air without periodic vibration.
                 whisper_low += whisper_high_pass * (white - whisper_low);
                 whisper_air += whisper_low_pass * (white - whisper_low - whisper_air);
-                4.5 * noise_gain * whisper_air
+                4.5 * noise_gain * filter.next(whisper_air)
             } else {
                 source + breath * flow * breath_level * breath_gain
             };
@@ -1035,13 +1061,7 @@ fn render_voiced(
                 if let Some(shift) = &anticipation {
                     target = lerp(target, shift.formants[band], shift.mix[band] * progress);
                 }
-                let shift = if band == 0 && whisper {
-                    1.16
-                } else if band == 0 && shout {
-                    1.10
-                } else {
-                    1.0
-                };
+                let shift = if band == 0 && whisper { 1.16 } else { 1.0 };
                 let target = target * voice.formant_scale * shift;
                 *formant += phone_formant_follow[band] * (target - *formant);
             }
@@ -1071,6 +1091,16 @@ fn render_voiced(
                     _ => (upper[band - 3].0 * voice.formant_scale, upper[band - 3].1),
                 };
                 tract_out = filter.next(tract_out, hz, width, rate);
+            }
+            if let Some(filter) = &mut shout_filter {
+                let projected = filter.next(tract_out);
+                // Give the voiced part more midrange projection on stressed vowels.
+                if shape.vowel {
+                    let progress = elapsed / duration;
+                    let emphasis = smooth(progress / 0.27) * smooth((1.0 - progress) / 0.30);
+                    let effort = emphasis * (0.45 + 0.70 * stress);
+                    tract_out += effort * (0.6 * tract_out + 9.0 * projected);
+                }
             }
 
             let mut noise = 0.0;

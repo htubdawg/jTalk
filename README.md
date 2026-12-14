@@ -73,8 +73,8 @@ voice controls, or `sing --expressive` for fitted lyric timing and MusicXML
 dynamics. See the [performance preview](docs/expressive-preview.md).
 
 Use `speak --delivery whisper` for speech driven by airflow or
-`speak --delivery shout` for a higher, brighter voice. Both can be
-combined with `--expressive`. Hear the same phrase in all three
+`speak --delivery shout` for a more projected voice with stronger
+vowel emphasis. Both can be combined with `--expressive`. Hear the same phrase in all three
 styles in the [loudness-matched comparison](downloads/jTalk-delivery-comparison.wav).
 
 Add `--oversample` to `speak` or `sing` to render at twice the WAV rate
