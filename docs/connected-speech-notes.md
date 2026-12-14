@@ -134,6 +134,25 @@ dip, and the 125 ms stretch at “back here” falls to 55 ms. The
 opening break has the same measured length. “Come. Back. Walk.
 Home. Walk in.” renders sample for sample as before.
 
+## The K at the end of “back”
+
+“Back” resolves to B–AE–K. In the previous connected shout, K
+before H used the generic release shape and burst spectrum. K
+before a vowel already had a rule for changing the center of the
+burst. The revised coda K also takes cues from the preceding vowel.
+During the last part of that vowel, F2 and F3 move toward one
+another as the tongue approaches the closure. The K burst then
+uses a short, more concentrated release with a center related to
+the vowel. The K–H airflow and timing rules still run separately.
+
+In the [matched A/B](../downloads/jTalk-velar-coda.wav), the revised
+“Wait! Come back here!” starts at **0:02.35**. Both takes are
+1.546 seconds. The acoustic difference is concentrated around
+the vowel and K in “back.” “Key. Car.” matched the previous
+build sample for sample, checking word-initial K. A regression
+test checks that word-final K has a brighter release after a
+front vowel than after a back vowel.
+
 ## Source notes
 
 The public CHIMERA and Praat sources were accessible during this review.

@@ -737,11 +737,32 @@ fn render_voiced(
         }
     };
 
+    const BOUNDARY_TOLERANCE: f64 = 1e-8;
+    let contiguous =
+        |a: &crate::Phone, b: &crate::Phone| (a.end - b.start).abs() < BOUNDARY_TOLERANCE;
+    let connected_shout = shout && options.articulation == SpeechArticulation::Connected;
+    let coda_k_center = |index: usize| {
+        if !connected_shout {
+            return None;
+        }
+        let stop = plan.phones.get(index)?;
+        let vowel = index.checked_sub(1).and_then(|i| plan.phones.get(i))?;
+        let vowel_profile = profile(&vowel.symbol);
+        if stop.symbol != "K"
+            || !vowel_profile.vowel
+            || !contiguous(vowel, stop)
+            || plan.phones.get(index + 1).is_some_and(|next| {
+                contiguous(stop, next) && (profile(&next.symbol).vowel || next.symbol == "W")
+            })
+        {
+            return None;
+        }
+        // The back of the tongue closes nearer the front for front vowels.
+        let frontness = ((vowel_profile.last[1] - 850.0) / 1500.0).clamp(0.0, 1.0);
+        Some(lerp(1700.0, 2700.0, frontness))
+    };
     let mut release_aspiration = None;
     for (index, phone) in plan.phones.iter().enumerate() {
-        const BOUNDARY_TOLERANCE: f64 = 1e-8;
-        let contiguous =
-            |a: &crate::Phone, b: &crate::Phone| (a.end - b.start).abs() < BOUNDARY_TOLERANCE;
         let prior_phone = index
             .checked_sub(1)
             .map(|i| &plan.phones[i])
@@ -768,7 +789,6 @@ fn render_voiced(
         let has_oral_closure =
             |symbol: &str| symbol == "B" || (expressive && matches!(symbol, "D" | "G"));
         let closed_voiced_stop = has_oral_closure(&phone.symbol);
-        let connected_shout = shout && options.articulation == SpeechArticulation::Connected;
         let is_bilabial_nasal = |symbol: &str| matches!(symbol, "M" | "EM");
         let nasal_into_b = connected_shout
             && is_bilabial_nasal(&phone.symbol)
@@ -842,7 +862,16 @@ fn render_voiced(
         let oral_close_time = 0.006_f64.min(duration * 0.25);
         let connected = options.articulation == SpeechArticulation::Connected;
         let following = next_phone.zip(next);
-        let anticipation = if connected && shape.vowel {
+        let coda_k = coda_k_center(index);
+        let anticipation = if let Some(center) = coda_k_center(index + 1) {
+            // F2 and F3 approach each other as the tongue closes for K.
+            Some(Anticipation {
+                seconds: 0.038_f64.min(duration * 0.40),
+                formants: [shape.last[0], center - 140.0, center + 140.0],
+                mix: [0.0, 0.55, 0.55],
+                nasal: 0.0,
+            })
+        } else if connected && shape.vowel {
             following
                 .and_then(|(phone, profile)| Anticipation::into_phone(duration, phone, profile))
         } else {
@@ -857,6 +886,10 @@ fn render_voiced(
             // back vowel or rounded W shifts the release energy downward.
             let frontness = ((following_profile.first[1] - 900.0) / 1400.0).clamp(0.0, 1.0);
             shape.band *= lerp(0.78, 1.24, frontness);
+        }
+        if let Some(center) = coda_k {
+            shape.band = center;
+            shape.noise_width *= 0.72;
         }
         let noise_center = shape.band * voice.formant_scale;
         let mut turbulence_lowpass = (clean_dialogue && shape.noise > 0.0).then(|| {
@@ -1225,7 +1258,11 @@ fn render_voiced(
                     }
                     NoiseEnvelope::StopRelease => {
                         let progress = 1.0 - remaining / stop_release_time;
-                        smooth(progress / 0.18) * smooth((1.0 - progress) / 0.82)
+                        if coda_k.is_some() {
+                            smooth(progress / 0.12) * smooth((0.72 - progress) / 0.60)
+                        } else {
+                            smooth(progress / 0.18) * smooth((1.0 - progress) / 0.82)
+                        }
                     }
                 };
                 let band = turbulence.next(white, noise_center, shape.noise_width, rate);

@@ -1151,6 +1151,48 @@ fn shout_blend_keeps_upper_midrange_in_balance() {
 }
 
 #[test]
+fn connected_shout_uses_the_preceding_vowel_for_a_final_k() {
+    let rate = 48_000;
+    let render_coda = |vowel: &str| {
+        let plan = Plan {
+            phones: vec![
+                Phone {
+                    symbol: vowel.into(),
+                    start: 0.0,
+                    end: 0.16,
+                },
+                Phone {
+                    symbol: "K".into(),
+                    start: 0.16,
+                    end: 0.212,
+                },
+            ],
+            duration: 0.212,
+            ..Plan::default()
+        };
+        render_with_delivery(
+            RenderInput::Speech(&plan),
+            Voice::robot(),
+            rate,
+            RenderOptions {
+                articulation: SpeechArticulation::Connected,
+                ..RenderOptions::default()
+            },
+            SpeechDelivery::Shout,
+        )
+        .unwrap()
+    };
+    let front = render_coda("AE");
+    let back = render_coda("UW");
+    assert_eq!(front.samples.len(), back.samples.len());
+    let brightness = |samples: &[f32]| {
+        let burst = &samples[9600..10_170];
+        band_power(burst, 2300..3200, rate) / band_power(burst, 1300..2000, rate)
+    };
+    assert!(brightness(&front.samples) > 2.0 * brightness(&back.samples));
+}
+
+#[test]
 fn sibilant_preserves_its_band_without_a_strong_high_frequency_tail() {
     let rate = 48_000;
     let voice = Voice {
