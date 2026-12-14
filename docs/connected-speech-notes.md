@@ -67,6 +67,22 @@ LibriTTS-R lines and got mixed results. A reference for this experiment
 should match the shouted delivery and the word boundaries we want to
 study. The comparison can stay fully synthesized. [Earlier recorded-speech diagnostic](reference-diagnostic.md)
 
+## K–H listening comparison
+
+Connected shout now shares one aspiration envelope across contiguous
+K–H–vowel sequences. The K burst still comes from the separate
+turbulence path. The airflow starts during the release and tapers
+during the vowel onset.
+
+The [matched A/B](../downloads/jTalk-aspiration-handoff.wav) repeats
+“Wait! Come back here!” at 0:02.35. Both renders use the same phone
+timing, pitch plan, and consonant-noise settings. In a 20 ms window
+around the K–H join, RMS level rose 3.2 dB. Across the whole phrase,
+4–8 kHz energy differed by less than 0.01 dB. “Walk. Home. Walk in.”
+rendered sample for sample as before, checking both a punctuation
+pause and a direct K-to-vowel join. The recording lets listeners
+judge whether the change helps the phrase flow.
+
 ## Source notes
 
 The public CHIMERA and Praat sources were accessible during this review.

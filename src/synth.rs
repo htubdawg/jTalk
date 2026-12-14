@@ -574,6 +574,23 @@ impl Anticipation {
     }
 }
 
+/// A shared airflow gesture over a K release, H, and the start of a vowel.
+struct ReleaseAspiration {
+    stop_index: usize,
+    start: f64,
+    rise: f64,
+    fall: f64,
+    end: f64,
+    vowel_formants: [f64; 3],
+}
+
+impl ReleaseAspiration {
+    fn level(&self, time: f64) -> f64 {
+        0.86 * smooth((time - self.start) / self.rise)
+            * smooth((self.end - time) / (self.end - self.fall))
+    }
+}
+
 fn render_voiced(
     plan: &Plan,
     voice: Voice,
@@ -720,6 +737,7 @@ fn render_voiced(
         }
     };
 
+    let mut release_aspiration = None;
     for (index, phone) in plan.phones.iter().enumerate() {
         const BOUNDARY_TOLERANCE: f64 = 1e-8;
         let contiguous =
@@ -892,6 +910,28 @@ fn render_voiced(
             0.012
         };
         let stop_release_time = stop_release_limit.min(duration * 0.4);
+        if shout
+            && connected
+            && phone.symbol == "K"
+            && let Some(h) = next_phone.filter(|p| p.symbol == "HH")
+            && let Some(vowel) = plan.phones.get(index + 2).filter(|p| contiguous(h, p))
+        {
+            let target = profile(&vowel.symbol);
+            if target.vowel {
+                let h_duration = h.end - h.start;
+                release_aspiration = Some(ReleaseAspiration {
+                    stop_index: index,
+                    start: phone.end - stop_release_time,
+                    rise: stop_release_time + (h_duration * 0.25).min(0.008),
+                    fall: h.end - (h_duration * 0.38).min(0.016),
+                    end: vowel.start + ((vowel.end - vowel.start) * 0.20).min(0.012),
+                    vowel_formants: target.first,
+                });
+            }
+        }
+        let release_aspiration_for_phone = release_aspiration
+            .as_ref()
+            .filter(|gesture| index <= gesture.stop_index + 2);
         let effort_target = if shape.vowel {
             UNSTRESSED_SHOUT_EFFORT + 0.70 * accent.clamp(0.0, 1.0)
         } else if shape.voice > 0.0 && shape.noise == 0.0 {
@@ -1062,6 +1102,9 @@ fn render_voiced(
                 aspiration += aspiration_gain * (1.0 - onset);
                 voicing *= onset;
             }
+            if let Some(gesture) = release_aspiration_for_phone {
+                aspiration = gesture.level(time);
+            }
             // During B, the closed lips block the oral path. Carry a weak
             // low-frequency voicing bar through closure after voiced sounds.
             let oral_opening = if closed_voiced_stop {
@@ -1095,6 +1138,12 @@ fn render_voiced(
                 let mut target = lerp(shape.first[band], shape.last[band], tail);
                 if let Some(shift) = &anticipation {
                     target = lerp(target, shift.formants[band], shift.mix[band] * progress);
+                }
+                if let Some(gesture) = release_aspiration_for_phone
+                    && index == gesture.stop_index
+                {
+                    let handoff = smooth((time - gesture.start) / stop_release_time);
+                    target = lerp(target, gesture.vowel_formants[band], handoff);
                 }
                 let shift = if band == 0 && whisper { 1.16 } else { 1.0 };
                 let target = target * voice.formant_scale * shift;

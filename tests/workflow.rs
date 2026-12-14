@@ -78,6 +78,62 @@ fn whisper_is_aperiodic_and_shout_projects_at_the_same_base_pitch() {
 }
 
 #[test]
+fn shouted_k_release_flows_into_h_across_a_contiguous_join() {
+    let rate = 48_000;
+    let mut plan = Plan {
+        phones: [("K", 0.0, 0.052), ("HH", 0.052, 0.097), ("IY", 0.097, 0.26)]
+            .into_iter()
+            .map(|(symbol, start, end)| Phone {
+                symbol: symbol.into(),
+                start,
+                end,
+            })
+            .collect(),
+        duration: 0.26,
+        ..Plan::default()
+    };
+    let render_join = |plan: &Plan, articulation| {
+        render_with_delivery(
+            RenderInput::Speech(plan),
+            Voice {
+                gain: 0.4,
+                ..Voice::robot()
+            },
+            rate,
+            RenderOptions {
+                articulation,
+                ..RenderOptions::default()
+            },
+            SpeechDelivery::Shout,
+        )
+        .unwrap()
+        .samples
+    };
+    let classic = render_join(&plan, SpeechArticulation::Classic);
+    let connected = render_join(&plan, SpeechArticulation::Connected);
+    assert_eq!(classic.len(), connected.len());
+    let join_power = |samples: &[f32]| {
+        // A 4 ms window centered on the unchanged K/H boundary.
+        samples[2400..2592]
+            .iter()
+            .map(|sample| sample * sample)
+            .sum::<f32>()
+    };
+    assert!(join_power(&connected) > 1.3 * join_power(&classic));
+
+    // A phrase break between K and H retains the separate gestures.
+    for phone in &mut plan.phones[1..] {
+        phone.start += 0.06;
+        phone.end += 0.06;
+    }
+    plan.duration += 0.06;
+    assert!(
+        render_join(&plan, SpeechArticulation::Classic)
+            == render_join(&plan, SpeechArticulation::Connected)
+    );
+}
+
+#[test]
 fn whisper_carries_low_airflow_through_a_nasal() {
     let rate = 48_000;
     let plan = Plan {
