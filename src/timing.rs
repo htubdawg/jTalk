@@ -74,37 +74,60 @@ pub(crate) fn append_durations(phrase: &[(&str, Vec<Sound>)], durations: &mut Ve
     }
 }
 
-/// Give shouted stops less time in closure while preserving phrase gaps.
+/// Tighten stops and brief breaks within shouted dialogue.
 pub(crate) fn retime_shout(plan: &Plan) -> Option<Plan> {
     let is_stop = |symbol: &str| matches!(symbol, "P" | "T" | "K" | "B" | "D" | "G");
-    let durations: Vec<_> = plan
-        .phones
-        .iter()
-        .enumerate()
-        .map(|(index, phone)| {
-            let span = phone.end - phone.start;
-            let closure = if is_stop(&phone.symbol) {
-                0.052
-            } else if phone.symbol == "HH"
-                && index.checked_sub(1).is_some_and(|previous| {
-                    let previous = &plan.phones[previous];
-                    matches!(previous.symbol.as_str(), "P" | "T" | "K")
-                        && (previous.end - phone.start).abs() < 1e-8
-                })
-            {
-                0.045
-            } else {
-                return None;
-            };
-            (span > closure).then_some(span - 0.60 * (span - closure))
-        })
-        .collect();
-    if durations.iter().all(Option::is_none) {
+    let is_short_break = |gap: f64| (1e-8..=0.28).contains(&gap);
+    let mut adjusted = plan.clone();
+    let mut original_end = 0.0;
+    let mut retimed_end = 0.0;
+    let mut shortens = false;
+    for (index, (phone, changed)) in plan.phones.iter().zip(&mut adjusted.phones).enumerate() {
+        let gap = phone.start - original_end;
+        let next = plan.phones.get(index + 1);
+        let previous = index.checked_sub(1).and_then(|i| plan.phones.get(i));
+        let linked_previous = previous.filter(|p| (phone.start - p.end).abs() < 1e-8);
+        let linked_next = next.filter(|p| (p.start - phone.end).abs() < 1e-8);
+        let joins_h = linked_next.is_some_and(|p| p.symbol == "HH")
+            && matches!(phone.symbol.as_str(), "P" | "T" | "K");
+        let joins_nasal = linked_previous.is_some_and(|p| {
+            matches!(
+                (p.symbol.as_str(), phone.symbol.as_str()),
+                ("M" | "EM", "B") | ("N" | "EN", "D") | ("NG", "G")
+            )
+        });
+        let follows_stop = phone.symbol == "HH"
+            && linked_previous.is_some_and(|p| matches!(p.symbol.as_str(), "P" | "T" | "K"));
+
+        let span = phone.end - phone.start;
+        let duration = if joins_h || joins_nasal || follows_stop {
+            // A stop and adjacent sound can share their release gesture.
+            span - 0.90 * (span - 0.026).max(0.0)
+        } else if is_stop(&phone.symbol)
+            && (is_short_break(gap) || next.is_some_and(|p| is_short_break(p.start - phone.end)))
+        {
+            // The pause already separates the words on either side of the release.
+            span - 0.90 * (span - 0.036).max(0.0)
+        } else if is_stop(&phone.symbol) {
+            span - 0.60 * (span - 0.052).max(0.0)
+        } else {
+            span
+        };
+        let shortened_gap = if index > 0 && is_short_break(gap) {
+            0.45 * gap
+        } else {
+            gap
+        };
+        shortens |= duration < span || shortened_gap < gap;
+        changed.start = retimed_end + shortened_gap;
+        changed.end = changed.start + duration;
+        original_end = phone.end;
+        retimed_end = changed.end;
+    }
+    if !shortens {
         return None;
     }
-
-    let mut adjusted = plan.clone();
-    retime_plan(&mut adjusted, &durations, 1.0);
+    adjusted.duration = retimed_end + (plan.duration - original_end);
     let shift = adjusted.duration - plan.duration;
     let remap = |time: f64| {
         let index = plan.phones.partition_point(|phone| phone.end < time);
@@ -113,7 +136,15 @@ pub(crate) fn retime_shout(plan: &Plan) -> Option<Plan> {
         };
         let changed = &adjusted.phones[index];
         if time < original.start {
-            changed.start + (time - original.start)
+            let previous_end = index.checked_sub(1).map_or(0.0, |i| plan.phones[i].end);
+            let changed_end = index.checked_sub(1).map_or(0.0, |i| adjusted.phones[i].end);
+            let gap = original.start - previous_end;
+            if gap > 0.0 {
+                let progress = (time - previous_end) / gap;
+                changed_end + progress * (changed.start - changed_end)
+            } else {
+                changed.start + (time - original.start)
+            }
         } else {
             let elapsed = (time - original.start) / (original.end - original.start);
             changed.start + elapsed * (changed.end - changed.start)
