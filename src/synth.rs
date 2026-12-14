@@ -493,17 +493,6 @@ impl Biquad {
         }
     }
 
-    fn bandpass(center: f64, rate: f64, quality: f64) -> Self {
-        let (sin, cos) = (TAU * center / rate).sin_cos();
-        let alpha = sin / (2.0 * quality);
-        let scale = 1.0 / (1.0 + alpha);
-        Self {
-            numerator: [alpha * scale, 0.0, -alpha * scale],
-            feedback: [-2.0 * cos * scale, (1.0 - alpha) * scale],
-            state: [0.0; 2],
-        }
-    }
-
     fn next(&mut self, input: f64) -> f64 {
         let [b0, b1, b2] = self.numerator;
         let [a1, a2] = self.feedback;
@@ -632,7 +621,6 @@ fn render_voiced(
     let whisper_high_pass = 1.0 - (-TAU * 400.0 / rate).exp();
     let whisper_low_pass = 1.0 - (-TAU * 3000.0 / rate).exp();
     let mut whisper_filter = whisper.then(|| Biquad::lowpass(2450.0, rate, FRAC_1_SQRT_2));
-    let mut shout_filter = shout.then(|| Biquad::bandpass(1650.0, rate, 1.3));
     // The desktop's classic dialogue renderer also needs a bounded breath
     // layer at high slider settings. The glottal pulse still follows Breath.
     let breath_level = if !singing {
@@ -679,16 +667,16 @@ fn render_voiced(
     // A breathier voice keeps the glottis open longer in each cycle.
     let open_quotient = if singing { 0.5 } else { 0.55 } + 0.2 * voice.breath;
     let open_quotient = if shout {
-        0.40 + 0.06 * voice.breath
+        0.47 + 0.05 * voice.breath
     } else {
         open_quotient
     };
-    let opening = open_quotient * if shout { 0.73 } else { 0.65 };
+    let opening = open_quotient * if shout { 0.69 } else { 0.65 };
     // Pressed voices are brighter than breathy ones.
     let presence = if singing {
         1.6
     } else if shout {
-        4.0
+        1.8
     } else {
         1.0
     } * (1.0 - 0.6 * voice.breath);
@@ -792,9 +780,6 @@ fn render_voiced(
             whisper_low = 0.0;
             whisper_air = 0.0;
             if let Some(filter) = &mut whisper_filter {
-                filter.state = [0.0; 2];
-            }
-            if let Some(filter) = &mut shout_filter {
                 filter.state = [0.0; 2];
             }
             previous_flow = 0.0;
@@ -910,6 +895,15 @@ fn render_voiced(
             } else {
                 0.0
             };
+            let vocal_effort = if shout && shape.vowel {
+                // Build pressure across the vowel. Stressed syllables carry
+                // more of the effort than the vowels between them.
+                let progress = elapsed / duration;
+                let envelope = smooth(progress / 0.30) * smooth((1.0 - progress) / 0.35);
+                envelope * (0.30 + 0.70 * stress.clamp(0.0, 1.0))
+            } else {
+                0.0
+            };
             let (source, flow) = if whisper {
                 (0.0, 0.0)
             } else {
@@ -917,7 +911,7 @@ fn render_voiced(
                 // wander, per-cycle jitter and vibrato.
                 let target_hz = f0(time, &mut pitch_index);
                 let target_hz = if shout {
-                    (target_hz * (1.0 + 0.08 * stress)).min(rate * 0.4)
+                    (target_hz * (1.0 + 0.24 * stress.clamp(0.0, 1.0))).min(rate * 0.4)
                 } else {
                     target_hz
                 };
@@ -976,7 +970,13 @@ fn render_voiced(
                 let flow = if phase < opening {
                     0.5 - 0.5 * (PI * phase / opening).cos()
                 } else if phase < open_quotient {
-                    (FRAC_PI_2 * (phase - opening) / (open_quotient - opening)).cos()
+                    if shout {
+                        // Round the end of the faster closure so the derivative
+                        // returns smoothly to zero each cycle.
+                        0.5 + 0.5 * (PI * (phase - opening) / (open_quotient - opening)).cos()
+                    } else {
+                        (FRAC_PI_2 * (phase - opening) / (open_quotient - opening)).cos()
+                    }
                 } else {
                     0.0
                 };
@@ -985,7 +985,8 @@ fn render_voiced(
                 // A high shelf lifts the source above about 1 kHz for presence.
                 source_low += presence_follow * (slope - source_low);
                 (
-                    slope + presence * (1.0 + 0.38 * stress) * (slope - source_low),
+                    (1.0 + 2.0 * vocal_effort)
+                        * (slope + presence * (1.0 + 0.38 * stress) * (slope - source_low)),
                     flow,
                 )
             };
@@ -1092,16 +1093,6 @@ fn render_voiced(
                 };
                 tract_out = filter.next(tract_out, hz, width, rate);
             }
-            if let Some(filter) = &mut shout_filter {
-                let projected = filter.next(tract_out);
-                // Give the voiced part more midrange projection on stressed vowels.
-                if shape.vowel {
-                    let progress = elapsed / duration;
-                    let emphasis = smooth(progress / 0.27) * smooth((1.0 - progress) / 0.30);
-                    let effort = emphasis * (0.45 + 0.70 * stress);
-                    tract_out += effort * (0.6 * tract_out + 9.0 * projected);
-                }
-            }
 
             let mut noise = 0.0;
             if noise_level > 0.0 {
@@ -1187,14 +1178,13 @@ fn finish(samples: &mut [f32], gain: f64, calibrated: bool, shout: bool) {
     if peak <= 0.0 || !peak.is_finite() {
         return;
     }
-    let scale = if calibrated && shout {
-        // Keep the sharper peaks without pushing them into the limiter.
-        ((gain * 1.35) as f32).min(0.74 / peak)
-    } else if calibrated {
+    let scale = if calibrated {
         (gain * 1.35) as f32
     } else {
         (gain * 1.12) as f32 / peak
     };
+    // Leave headroom for the attack of a yelled syllable using linear gain.
+    let scale = if shout { scale.min(0.72 / peak) } else { scale };
     for sample in samples {
         let value = *sample * scale;
         let magnitude = value.abs();

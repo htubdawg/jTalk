@@ -47,35 +47,13 @@ fn whisper_is_aperiodic_and_shout_projects_at_the_same_base_pitch() {
     assert!(correlation(&normal.samples, 384) > 0.99);
     assert!(correlation(&whisper.samples, 384).abs() < 0.5);
     assert!(correlation(&shout.samples, 384) > 0.99);
-    let relative_midrange = |audio: &[f32]| {
-        let middle = &audio[7000..14_680];
-        let band_power = |harmonics: std::ops::Range<usize>| {
-            harmonics
-                .map(|harmonic| {
-                    let step = std::f64::consts::TAU * harmonic as f64 / 384.0;
-                    let (real, imag) =
-                        middle
-                            .iter()
-                            .enumerate()
-                            .fold((0.0, 0.0), |(real, imag), (i, &sample)| {
-                                let (sin, cos) = (i as f64 * step).sin_cos();
-                                (
-                                    real + f64::from(sample) * cos,
-                                    imag + f64::from(sample) * sin,
-                                )
-                            });
-                    real * real + imag * imag
-                })
-                .sum::<f64>()
-        };
-        band_power(8..24) / band_power(1..8)
+    let center_emphasis = |audio: &[f32]| {
+        let power = |window: &[f32]| window.iter().map(|v| v * v).sum::<f32>();
+        // Both windows span ten pitch periods and come after the phrase fade-in.
+        power(&audio[9600..13_440]) / power(&audio[1920..5760])
     };
-    let normal_midrange = relative_midrange(&normal.samples);
-    let shout_midrange = relative_midrange(&shout.samples);
-    assert!(
-        shout_midrange > 1.5 * normal_midrange,
-        "relative midrange in normal speech {normal_midrange}, in shout {shout_midrange}"
-    );
+    assert!(center_emphasis(&shout.samples) > 1.3 * center_emphasis(&normal.samples));
+    assert!(shout.samples.iter().all(|sample| sample.abs() < 0.721));
     let higher_pitch = Voice {
         speech_hz: 190.0,
         ..voice
