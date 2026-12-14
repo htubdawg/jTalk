@@ -18,8 +18,9 @@ pub use musicxml::{SongLine, SongOptions, plan_expressive_song, plan_song, song_
 pub use performance::Performance;
 pub use prosody::SpeechProsody;
 pub use synth::{
-    Audio, RenderInput, RenderOptions, SpeechArticulation, Voice, render, render_clean,
-    render_performance, render_singing, render_with_articulation, render_with_options, write_wav,
+    Audio, RenderInput, RenderOptions, SpeechArticulation, SpeechDelivery, Voice, render,
+    render_clean, render_performance, render_singing, render_with_articulation,
+    render_with_delivery, render_with_options, write_wav,
 };
 pub use timing::SpeechTiming;
 

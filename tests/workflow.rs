@@ -1,11 +1,62 @@
 use jtalk::{
     Cue, PHONE_SYMBOLS, PHONE_VARIANTS, Phone, Pitch, Plan, Pronunciations, RenderInput,
-    RenderOptions, SongOptions, SpeechArticulation, SpeechPlanOptions, SpeechProsody, SpeechTiming,
-    Voice, plan_expressive_song, plan_expressive_speech, plan_song, plan_speech,
-    plan_speech_with_options, plan_speech_with_prosody, pronounce, render, render_clean,
-    render_performance, render_singing, render_with_articulation, render_with_options, song_lines,
-    write_wav,
+    RenderOptions, SongOptions, SpeechArticulation, SpeechDelivery, SpeechPlanOptions,
+    SpeechProsody, SpeechTiming, Voice, plan_expressive_song, plan_expressive_speech, plan_song,
+    plan_speech, plan_speech_with_options, plan_speech_with_prosody, pronounce, render,
+    render_clean, render_performance, render_singing, render_with_articulation,
+    render_with_delivery, render_with_options, song_lines, write_wav,
 };
+
+#[test]
+fn whisper_is_aperiodic_and_shout_raises_pitch() {
+    let rate = 48_000;
+    let plan = Plan {
+        phones: vec![Phone {
+            symbol: "AA".into(),
+            start: 0.0,
+            end: 0.5,
+        }],
+        duration: 0.5,
+        ..Plan::default()
+    };
+    let voice = Voice {
+        speech_hz: 125.0,
+        ..Voice::robot()
+    };
+    let render_delivery = |voice, delivery| {
+        render_with_delivery(
+            RenderInput::Speech(&plan),
+            voice,
+            rate,
+            RenderOptions::default(),
+            delivery,
+        )
+        .unwrap()
+    };
+    let normal = render_delivery(voice, SpeechDelivery::Normal);
+    let whisper = render_delivery(voice, SpeechDelivery::Whisper);
+    let shout = render_delivery(voice, SpeechDelivery::Shout);
+    let correlation = |samples: &[f32], delay| {
+        let middle = &samples[4800..19_200];
+        let left = &middle[..middle.len() - delay];
+        let right = &middle[delay..];
+        let power = |signal: &[f32]| signal.iter().map(|v| v * v).sum::<f32>();
+        let product: f32 = left.iter().zip(right).map(|(a, b)| a * b).sum();
+        product / (power(left) * power(right)).sqrt()
+    };
+    assert!(correlation(&normal.samples, 384) > 0.99);
+    assert!(correlation(&whisper.samples, 384).abs() < 0.5);
+    assert!(correlation(&shout.samples, 269) > 0.95);
+    assert!(correlation(&shout.samples, 384) < 0.85);
+    let higher_pitch = Voice {
+        speech_hz: 190.0,
+        ..voice
+    };
+    assert_eq!(
+        render_delivery(higher_pitch, SpeechDelivery::Whisper).samples,
+        whisper.samples
+    );
+}
 
 #[test]
 fn oversampling_reduces_foldback_without_moving_cues() {

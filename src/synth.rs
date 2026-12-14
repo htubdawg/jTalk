@@ -356,12 +356,32 @@ pub struct RenderOptions {
     pub oversample: bool,
 }
 
+/// Select how the voice produces sound for dialogue.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum SpeechDelivery {
+    #[default]
+    Normal,
+    Whisper,
+    Shout,
+}
+
 /// Render at the requested output rate, with optional twofold oversampling.
 pub fn render_with_options(
     input: RenderInput<'_>,
     voice: Voice,
     sample_rate: u32,
     options: RenderOptions,
+) -> Result<Audio> {
+    render_with_delivery(input, voice, sample_rate, options, SpeechDelivery::Normal)
+}
+
+/// Render with a delivery style. Sung scores support normal delivery only.
+pub fn render_with_delivery(
+    input: RenderInput<'_>,
+    voice: Voice,
+    sample_rate: u32,
+    options: RenderOptions,
+    delivery: SpeechDelivery,
 ) -> Result<Audio> {
     let (plan, singing, performance) = match input {
         RenderInput::Speech(plan) => (plan, false, None),
@@ -373,12 +393,23 @@ pub fn render_with_options(
         ),
     };
     validate(plan, voice, sample_rate)?;
+    if singing && delivery != SpeechDelivery::Normal {
+        return Err(invalid("whisper and shout delivery are for dialogue only"));
+    }
     let render_rate = if options.oversample {
         sample_rate * 2
     } else {
         sample_rate
     };
-    let mut samples = render_voiced(plan, voice, render_rate, singing, options, performance)?;
+    let mut samples = render_voiced(
+        plan,
+        voice,
+        render_rate,
+        singing,
+        options,
+        performance,
+        delivery,
+    )?;
     if options.oversample {
         let output_frames = (plan.duration * f64::from(sample_rate)).round() as usize;
         samples = decimate_twofold(&samples, output_frames);
@@ -539,6 +570,7 @@ fn render_voiced(
     singing: bool,
     options: RenderOptions,
     performance: Option<&Performance>,
+    delivery: SpeechDelivery,
 ) -> Result<Vec<f32>> {
     let rate = f64::from(sample_rate);
     let frames = (plan.duration * rate).round() as usize;
@@ -563,6 +595,8 @@ fn render_voiced(
     let expressive = performance.is_some();
     let clean = options.clean || expressive;
     let clean_dialogue = clean && !singing;
+    let whisper = delivery == SpeechDelivery::Whisper;
+    let shout = delivery == SpeechDelivery::Shout;
     // The preferred listening sample puts dialogue turbulence at -18 dB.
     let consonant_gain = if singing { 1.0 } else { 0.125_892_541_179_417 };
     let mut word_ends = Vec::new();
@@ -577,6 +611,8 @@ fn render_voiced(
     let breath_cutoff = if clean { 900.0 } else { 1400.0 };
     let breath_smoothing = 1.0 - (-TAU * breath_cutoff / rate).exp();
     let aspiration_follow = 1.0 - (-TAU * 2600.0 / rate).exp();
+    let whisper_high_pass = 1.0 - (-TAU * 400.0 / rate).exp();
+    let whisper_low_pass = 1.0 - (-TAU * 3000.0 / rate).exp();
     // The desktop's classic dialogue renderer also needs a bounded breath
     // layer at high slider settings. The glottal pulse still follows Breath.
     let breath_level = if !singing {
@@ -596,6 +632,8 @@ fn render_voiced(
     let mut breath = 0.0;
     let mut breath_low = 0.0;
     let mut aspirate_low = 0.0;
+    let mut whisper_low = 0.0;
+    let mut whisper_air = 0.0;
     let mut note_index = 0;
     let mut dynamic_index = 0;
     // Glottal source state.
@@ -620,9 +658,20 @@ fn render_voiced(
     let breath_gain = BREATH_LEVEL * if singing { 1.25 } else { 1.0 };
     // A breathier voice keeps the glottis open longer in each cycle.
     let open_quotient = if singing { 0.5 } else { 0.55 } + 0.2 * voice.breath;
-    let opening = open_quotient * 0.65;
+    let open_quotient = if shout {
+        0.43 + 0.08 * voice.breath
+    } else {
+        open_quotient
+    };
+    let opening = open_quotient * if shout { 0.73 } else { 0.65 };
     // Pressed voices are brighter than breathy ones.
-    let presence = if singing { 1.6 } else { 1.0 } * (1.0 - 0.6 * voice.breath);
+    let presence = if singing {
+        1.6
+    } else if shout {
+        2.2
+    } else {
+        1.0
+    } * (1.0 - 0.6 * voice.breath);
     let presence_follow = 1.0 - (-TAU * 1000.0 / rate).exp();
     let mut source_low = 0.0;
     // Jitter also scales shimmer and slow pitch wander; 1.0 at the default.
@@ -720,6 +769,8 @@ fn render_voiced(
             breath = 0.0;
             breath_low = 0.0;
             aspirate_low = 0.0;
+            whisper_low = 0.0;
+            whisper_air = 0.0;
             previous_flow = 0.0;
             source_low = 0.0;
             smoothed_hz = 0.0;
@@ -826,71 +877,6 @@ fn render_voiced(
                 )
             };
 
-            // Pitch: the planned contour with rounded corners, then slow
-            // wander, per-cycle jitter and vibrato.
-            let target_hz = f0(time, &mut pitch_index);
-            if (target_hz - held_hz).abs() > target_hz * 1e-9 {
-                held = 0.0;
-                held_hz = target_hz;
-            } else {
-                held += 1.0 / rate;
-            }
-            if smoothed_hz <= 0.0 {
-                smoothed_hz = target_hz;
-            }
-            smoothed_hz *= (target_hz / smoothed_hz).powf(pitch_follow);
-            // Sung vibrato settles in once a note has been held for a moment.
-            let depth = if let Some(notes) = performance.and_then(|p| p.notes.as_deref()) {
-                while note_index < notes.len() && time >= notes[note_index].end {
-                    note_index += 1;
-                }
-                notes
-                    .get(note_index)
-                    .filter(|note| time >= note.start)
-                    .map_or(0.0, |note| {
-                        let duration = note.end - note.start;
-                        let age = time - note.start;
-                        let delay = 0.12_f64.min(duration * 0.27);
-                        let release = smooth((note.end - time) / 0.065_f64.min(duration * 0.22));
-                        voice.vibrato_cents * smooth((age - delay) / 0.22) * release
-                    })
-            } else if singing {
-                voice.vibrato_cents * smooth((held - 0.12) / 0.3)
-            } else {
-                voice.vibrato_cents
-            };
-            vibrato_phase += vibrato_hz / rate;
-            if vibrato_phase >= 1.0 {
-                vibrato_phase -= 1.0;
-                vibrato_hz = voice.vibrato_hz * (1.0 + 0.06 * roughness.min(1.0) * random());
-            }
-            // The wander is a slow, mean-reverting walk of about ±9 cents at the default jitter.
-            let cents = depth * (TAU * vibrato_phase).sin()
-                + period_jitter
-                + wander * 2.5 * voice.jitter_cents;
-            let hz = smoothed_hz * 2.0_f64.powf(cents / 1200.0);
-            phase += hz / rate;
-            if phase >= 1.0 {
-                phase -= 1.0;
-                period_jitter = voice.jitter_cents * random();
-                shimmer = 1.0 + 0.04 * roughness * random();
-                wander = 0.97 * wander + 0.3 * random();
-            }
-
-            // Glottal flow with a smooth opening and an abrupt closure. Its
-            // derivative includes lip radiation and keeps the high harmonics
-            // that the closure excites.
-            let flow = if phase < opening {
-                0.5 - 0.5 * (PI * phase / opening).cos()
-            } else if phase < open_quotient {
-                (FRAC_PI_2 * (phase - opening) / (open_quotient - opening)).cos()
-            } else {
-                0.0
-            };
-            let slope = (flow - previous_flow) * rate / hz * shimmer;
-            previous_flow = flow;
-            // A high shelf lifts the source above about 1 kHz for presence.
-            source_low += presence_follow * (slope - source_low);
             let stress = if accent > 0.0 {
                 accent
                     * smooth(elapsed / 0.045_f64.min(duration * 0.36))
@@ -898,7 +884,85 @@ fn render_voiced(
             } else {
                 0.0
             };
-            let source = slope + presence * (1.0 + 0.38 * stress) * (slope - source_low);
+            let (source, flow) = if whisper {
+                (0.0, 0.0)
+            } else {
+                // Pitch: the planned contour with rounded corners, then slow
+                // wander, per-cycle jitter and vibrato.
+                let target_hz = f0(time, &mut pitch_index);
+                let target_hz = if shout {
+                    (target_hz * 1.43).min(rate * 0.4)
+                } else {
+                    target_hz
+                };
+                if (target_hz - held_hz).abs() > target_hz * 1e-9 {
+                    held = 0.0;
+                    held_hz = target_hz;
+                } else {
+                    held += 1.0 / rate;
+                }
+                if smoothed_hz <= 0.0 {
+                    smoothed_hz = target_hz;
+                }
+                smoothed_hz *= (target_hz / smoothed_hz).powf(pitch_follow);
+                // Sung vibrato settles in once a note has been held for a moment.
+                let depth = if let Some(notes) = performance.and_then(|p| p.notes.as_deref()) {
+                    while note_index < notes.len() && time >= notes[note_index].end {
+                        note_index += 1;
+                    }
+                    notes
+                        .get(note_index)
+                        .filter(|note| time >= note.start)
+                        .map_or(0.0, |note| {
+                            let duration = note.end - note.start;
+                            let age = time - note.start;
+                            let delay = 0.12_f64.min(duration * 0.27);
+                            let release =
+                                smooth((note.end - time) / 0.065_f64.min(duration * 0.22));
+                            voice.vibrato_cents * smooth((age - delay) / 0.22) * release
+                        })
+                } else if singing {
+                    voice.vibrato_cents * smooth((held - 0.12) / 0.3)
+                } else {
+                    voice.vibrato_cents
+                };
+                vibrato_phase += vibrato_hz / rate;
+                if vibrato_phase >= 1.0 {
+                    vibrato_phase -= 1.0;
+                    vibrato_hz = voice.vibrato_hz * (1.0 + 0.06 * roughness.min(1.0) * random());
+                }
+                // The wander is a slow, mean-reverting walk of about ±9 cents at the default jitter.
+                let cents = depth * (TAU * vibrato_phase).sin()
+                    + period_jitter
+                    + wander * 2.5 * voice.jitter_cents;
+                let hz = smoothed_hz * 2.0_f64.powf(cents / 1200.0);
+                phase += hz / rate;
+                if phase >= 1.0 {
+                    phase -= 1.0;
+                    period_jitter = voice.jitter_cents * random();
+                    shimmer = 1.0 + 0.04 * roughness * random();
+                    wander = 0.97 * wander + 0.3 * random();
+                }
+
+                // Glottal flow with a smooth opening and an abrupt closure. Its
+                // derivative includes lip radiation and keeps the high harmonics
+                // that the closure excites.
+                let flow = if phase < opening {
+                    0.5 - 0.5 * (PI * phase / opening).cos()
+                } else if phase < open_quotient {
+                    (FRAC_PI_2 * (phase - opening) / (open_quotient - opening)).cos()
+                } else {
+                    0.0
+                };
+                let slope = (flow - previous_flow) * rate / hz * shimmer;
+                previous_flow = flow;
+                // A high shelf lifts the source above about 1 kHz for presence.
+                source_low += presence_follow * (slope - source_low);
+                (
+                    slope + presence * (1.0 + 0.38 * stress) * (slope - source_low),
+                    flow,
+                )
+            };
             let white = random();
             breath += breath_smoothing * (white - breath);
             let breath = if clean {
@@ -946,15 +1010,21 @@ fn render_voiced(
             } else {
                 1.0
             };
-            let closure_voice = if prevoiced_stop {
+            let closure_voice = if prevoiced_stop && !whisper {
                 0.012 * (TAU * phase).sin() * attack * (1.0 - oral_opening)
             } else {
                 0.0
             };
-            // Breath follows glottal opening and goes through the vocal tract.
-            let excitation = oral_opening
-                * (voicing * (source + breath * flow * breath_level * breath_gain)
-                    + aspiration * ASPIRATION * aspirate);
+            let phonation = if whisper {
+                // In a whisper the glottis passes shaped air without periodic vibration.
+                whisper_low += whisper_high_pass * (white - whisper_low);
+                whisper_air += whisper_low_pass * (white - whisper_low - whisper_air);
+                4.5 * noise_gain * whisper_air
+            } else {
+                source + breath * flow * breath_level * breath_gain
+            };
+            let excitation =
+                oral_opening * (voicing * phonation + aspiration * ASPIRATION * aspirate);
 
             // Approach the next articulation during the end of the vowel.
             let progress = anticipation
@@ -965,7 +1035,14 @@ fn render_voiced(
                 if let Some(shift) = &anticipation {
                     target = lerp(target, shift.formants[band], shift.mix[band] * progress);
                 }
-                let target = target * voice.formant_scale;
+                let shift = if band == 0 && whisper {
+                    1.16
+                } else if band == 0 && shout {
+                    1.10
+                } else {
+                    1.0
+                };
+                let target = target * voice.formant_scale * shift;
                 *formant += phone_formant_follow[band] * (target - *formant);
             }
             let mut zero_target = if shape.nasal > 0.0 {
@@ -987,7 +1064,10 @@ fn render_voiced(
             tract_out = nasal_pole.next(tract_out, NASAL_POLE, 100.0, rate);
             for (band, filter) in tract.iter_mut().enumerate() {
                 let (hz, width) = match band {
-                    0..3 => (formants[band], bandwidth(band, formants[band])),
+                    0..3 => (
+                        formants[band],
+                        bandwidth(band, formants[band]) + if whisper { 45.0 } else { 0.0 },
+                    ),
                     _ => (upper[band - 3].0 * voice.formant_scale, upper[band - 3].1),
                 };
                 tract_out = filter.next(tract_out, hz, width, rate);
@@ -1042,7 +1122,7 @@ fn render_voiced(
                 }
                 noise = noise_level * envelope * noise_gain * 1.7 * shaped;
                 // Voiced fricatives pulse with the glottal cycle.
-                if shape.voice > 0.0 && !closed_voiced_stop {
+                if shape.voice > 0.0 && !closed_voiced_stop && !whisper {
                     noise *= 0.5 + 1.6 * flow;
                 }
             }
@@ -1066,18 +1146,21 @@ fn render_voiced(
             *sample = value as f32;
         }
     }
-    finish(&mut samples, voice.gain, expressive);
+    finish(&mut samples, voice.gain, expressive, shout);
     Ok(samples)
 }
 
 /// Normalize the peak to the voice gain, then round off anything above a
 /// knee instead of clipping it.
-fn finish(samples: &mut [f32], gain: f64, calibrated: bool) {
+fn finish(samples: &mut [f32], gain: f64, calibrated: bool, shout: bool) {
     let peak = samples.iter().fold(0.0_f32, |peak, s| peak.max(s.abs()));
     if peak <= 0.0 || !peak.is_finite() {
         return;
     }
-    let scale = if calibrated {
+    let scale = if calibrated && shout {
+        // Keep the sharper peaks without pushing them into the limiter.
+        ((gain * 1.35) as f32).min(0.74 / peak)
+    } else if calibrated {
         (gain * 1.35) as f32
     } else {
         (gain * 1.12) as f32 / peak

@@ -8,8 +8,9 @@ use std::path::{Path, PathBuf};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use jtalk::{
     Pronunciations, RenderInput, RenderOptions, Result, SongOptions, SpeechArticulation,
-    SpeechPlanOptions, SpeechProsody, SpeechTiming, Voice, plan_expressive_song,
-    plan_expressive_speech, plan_song, plan_speech_with_options, render_with_options, write_wav,
+    SpeechDelivery, SpeechPlanOptions, SpeechProsody, SpeechTiming, Voice, plan_expressive_song,
+    plan_expressive_speech, plan_song, plan_speech_with_options, render_with_delivery,
+    render_with_options, write_wav,
 };
 
 #[derive(Parser)]
@@ -42,6 +43,9 @@ enum Command {
         /// Acoustic treatment of neighbouring phones.
         #[arg(long, value_enum)]
         articulation: Option<ArticulationMode>,
+        /// Voice delivery for dialogue.
+        #[arg(long, value_enum, default_value = "normal")]
+        delivery: DeliveryMode,
         /// Contextual pronunciation, coordinated stress and a cleaner source.
         #[arg(long)]
         expressive: bool,
@@ -90,6 +94,13 @@ enum TimingMode {
 enum ArticulationMode {
     Classic,
     Connected,
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+enum DeliveryMode {
+    Normal,
+    Whisper,
+    Shout,
 }
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
@@ -176,6 +187,7 @@ fn run(cli: Cli) -> Result<()> {
             prosody,
             timing,
             articulation,
+            delivery,
             expressive,
             clean,
             oversample,
@@ -214,21 +226,28 @@ fn run(cli: Cli) -> Result<()> {
                 clean,
                 oversample,
             };
+            let delivery = match delivery {
+                DeliveryMode::Normal => SpeechDelivery::Normal,
+                DeliveryMode::Whisper => SpeechDelivery::Whisper,
+                DeliveryMode::Shout => SpeechDelivery::Shout,
+            };
             if expressive {
                 let performance = plan_expressive_speech(&text, voice, &pronunciations, options)?;
-                render_with_options(
+                render_with_delivery(
                     RenderInput::Performance(&performance),
                     voice,
                     settings.sample_rate,
                     render_options,
+                    delivery,
                 )?
             } else {
                 let plan = plan_speech_with_options(&text, voice, &pronunciations, options)?;
-                render_with_options(
+                render_with_delivery(
                     RenderInput::Speech(&plan),
                     voice,
                     settings.sample_rate,
                     render_options,
+                    delivery,
                 )?
             }
         }
