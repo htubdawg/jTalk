@@ -2,6 +2,7 @@ use std::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_2, PI, TAU};
 use std::io::Write;
 
 use crate::decimate::decimate_twofold;
+use crate::timing::retime_shout;
 use crate::{Cue, PHONE_SYMBOLS, PHONE_VARIANTS, Performance, Phone, Plan, Result, invalid};
 
 /// Independent source pitch and vocal-tract controls. Speech pitch is also
@@ -375,7 +376,9 @@ pub fn render_with_options(
     render_with_delivery(input, voice, sample_rate, options, SpeechDelivery::Normal)
 }
 
-/// Render with a delivery style. Sung scores support normal delivery only.
+/// Render with a delivery style. Shouting shortens long consonant closures,
+/// and returned cues follow the adjusted timing. Sung scores support normal
+/// delivery only.
 pub fn render_with_delivery(
     input: RenderInput<'_>,
     voice: Voice,
@@ -396,6 +399,12 @@ pub fn render_with_delivery(
     if singing && delivery != SpeechDelivery::Normal {
         return Err(invalid("whisper and shout delivery are for dialogue only"));
     }
+    let adjusted = if delivery == SpeechDelivery::Shout {
+        retime_shout(plan)
+    } else {
+        None
+    };
+    let plan = adjusted.as_ref().unwrap_or(plan);
     let render_rate = if options.oversample {
         sample_rate * 2
     } else {

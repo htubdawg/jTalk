@@ -987,8 +987,8 @@ fn shout_blend_keeps_upper_midrange_in_balance() {
     )
     .unwrap();
     let rate = 48_000;
-    let presence = |delivery| {
-        let audio = render_with_delivery(
+    let render_delivery = |delivery| {
+        render_with_delivery(
             RenderInput::Performance(&performance),
             voice,
             rate,
@@ -999,14 +999,22 @@ fn shout_blend_keeps_upper_midrange_in_balance() {
             },
             delivery,
         )
-        .unwrap();
-        band_power(&audio.samples, 2000..4000, rate) / band_power(&audio.samples, 100..1000, rate)
+        .unwrap()
     };
-    let relative_presence = presence(SpeechDelivery::Shout) / presence(SpeechDelivery::Normal);
+    let normal = render_delivery(SpeechDelivery::Normal);
+    let shout = render_delivery(SpeechDelivery::Shout);
+    let presence = |samples: &[f32]| {
+        band_power(samples, 2000..4000, rate) / band_power(samples, 100..1000, rate)
+    };
+    let relative_presence = presence(&shout.samples) / presence(&normal.samples);
     assert!(
         (0.5..2.0).contains(&relative_presence),
         "shout-to-normal relative upper midrange {relative_presence}"
     );
+    let pause = |audio: &jtalk::Audio| audio.cues[1].start - audio.cues[0].end;
+    assert!((pause(&normal) - pause(&shout)).abs() < 1e-9);
+    assert!(shout.cues[0].end + 0.03 < normal.cues[0].end);
+    assert!(shout.samples.len() + 4_800 < normal.samples.len());
 }
 
 #[test]

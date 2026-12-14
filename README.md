@@ -80,7 +80,9 @@ same phrase in all three styles in the
 [shout comparison](downloads/jTalk-shout-comparison.wav) compares two
 shout renders of “Wait! Come back here!” at matched loudness.
 The [blend comparison](downloads/jTalk-shout-blend.wav) adds the
-current shout, which blends the two vocal-fold closure shapes.
+shout that blends the two vocal-fold closure shapes. The
+[timing comparison](downloads/jTalk-shout-flow.wav) shows how
+shorter stop closures affect that blended shout.
 
 Add `--oversample` to `speak` or `sing` to render at twice the WAV rate
 internally and filter before downsampling. See the

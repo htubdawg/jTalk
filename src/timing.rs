@@ -74,6 +74,61 @@ pub(crate) fn append_durations(phrase: &[(&str, Vec<Sound>)], durations: &mut Ve
     }
 }
 
+/// Give shouted stops less time in closure while preserving phrase gaps.
+pub(crate) fn retime_shout(plan: &Plan) -> Option<Plan> {
+    let is_stop = |symbol: &str| matches!(symbol, "P" | "T" | "K" | "B" | "D" | "G");
+    let durations: Vec<_> = plan
+        .phones
+        .iter()
+        .enumerate()
+        .map(|(index, phone)| {
+            let span = phone.end - phone.start;
+            let closure = if is_stop(&phone.symbol) {
+                0.052
+            } else if phone.symbol == "HH"
+                && index.checked_sub(1).is_some_and(|previous| {
+                    let previous = &plan.phones[previous];
+                    matches!(previous.symbol.as_str(), "P" | "T" | "K")
+                        && (previous.end - phone.start).abs() < 1e-8
+                })
+            {
+                0.045
+            } else {
+                return None;
+            };
+            (span > closure).then_some(span - 0.60 * (span - closure))
+        })
+        .collect();
+    if durations.iter().all(Option::is_none) {
+        return None;
+    }
+
+    let mut adjusted = plan.clone();
+    retime_plan(&mut adjusted, &durations, 1.0);
+    let shift = adjusted.duration - plan.duration;
+    let remap = |time: f64| {
+        let index = plan.phones.partition_point(|phone| phone.end < time);
+        let Some(original) = plan.phones.get(index) else {
+            return time + shift;
+        };
+        let changed = &adjusted.phones[index];
+        if time < original.start {
+            changed.start + (time - original.start)
+        } else {
+            let elapsed = (time - original.start) / (original.end - original.start);
+            changed.start + elapsed * (changed.end - changed.start)
+        }
+    };
+    for (original, changed) in plan.cues.iter().zip(&mut adjusted.cues) {
+        changed.start = remap(original.start);
+        changed.end = remap(original.end);
+    }
+    for (original, changed) in plan.pitch.iter().zip(&mut adjusted.pitch) {
+        changed.time = remap(original.time);
+    }
+    Some(adjusted)
+}
+
 /// Retiming after pitch planning keeps the original contour independent of
 /// accumulated differences in phrase start times.
 pub(crate) fn retime_plan(plan: &mut Plan, durations: &[Option<f64>], speed: f64) {
