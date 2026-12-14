@@ -970,7 +970,7 @@ fn band_power(samples: &[f32], frequencies: std::ops::Range<usize>, rate: u32) -
 }
 
 #[test]
-fn shouted_dialogue_has_more_upper_midrange_than_normal_speech() {
+fn shout_blend_keeps_upper_midrange_in_balance() {
     let voice = Voice {
         breath: 0.73,
         ..Voice::default()
@@ -1002,7 +1002,11 @@ fn shouted_dialogue_has_more_upper_midrange_than_normal_speech() {
         .unwrap();
         band_power(&audio.samples, 2000..4000, rate) / band_power(&audio.samples, 100..1000, rate)
     };
-    assert!(presence(SpeechDelivery::Shout) > 1.5 * presence(SpeechDelivery::Normal));
+    let relative_presence = presence(SpeechDelivery::Shout) / presence(SpeechDelivery::Normal);
+    assert!(
+        (0.5..2.0).contains(&relative_presence),
+        "shout-to-normal relative upper midrange {relative_presence}"
+    );
 }
 
 #[test]

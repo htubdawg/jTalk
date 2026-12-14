@@ -671,11 +671,11 @@ fn render_voiced(
     // A breathier voice keeps the glottis open longer in each cycle.
     let open_quotient = if singing { 0.5 } else { 0.55 } + 0.2 * voice.breath;
     let open_quotient = if shout {
-        0.43 + 0.05 * voice.breath
+        0.45 + 0.05 * voice.breath
     } else {
         open_quotient
     };
-    let opening = open_quotient * if shout { 0.71 } else { 0.65 };
+    let opening = open_quotient * if shout { 0.70 } else { 0.65 };
     // Pressed voices are brighter than breathy ones.
     let presence = if singing {
         1.6
@@ -987,10 +987,12 @@ fn render_voiced(
                     0.5 - 0.5 * (PI * phase / opening).cos()
                 } else if phase < open_quotient {
                     if shout {
-                        // A fast late closure excites more harmonics while the
-                        // flow derivative still reaches zero at both endpoints.
+                        // Blend fast and rounded closure on the same vocal-fold cycle.
+                        // Both curves have zero slope at each endpoint.
                         let closure = (phase - opening) / (open_quotient - opening);
-                        (1.0 - closure.powi(3)).powi(2)
+                        let round = 0.5 + 0.5 * (PI * closure).cos();
+                        let fast = (1.0 - closure.powi(3)).powi(2);
+                        lerp(round, fast, 0.5)
                     } else {
                         (FRAC_PI_2 * (phase - opening) / (open_quotient - opening)).cos()
                     }
@@ -1007,7 +1009,7 @@ fn render_voiced(
                     // Flatten the spectral tilt of the vibration while it still
                     // passes through the normal mouth and throat filters.
                     shout_presence_low += presence_follow * (high - shout_presence_low);
-                    source += 2.1 * (high - shout_presence_low);
+                    source += 1.05 * (high - shout_presence_low);
                 }
                 ((1.0 + 2.0 * vocal_effort) * source, flow)
             };
