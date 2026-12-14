@@ -593,6 +593,7 @@ fn render_voiced(
     let gesture_follow = [follow(0.009), follow(0.012), follow(0.016)];
     let nasal_follow = follow(0.018);
     let pitch_follow = follow(0.015);
+    let effort_follow = follow(0.028);
     let expressive = performance.is_some();
     let clean = options.clean || expressive;
     let clean_dialogue = clean && !singing;
@@ -642,6 +643,8 @@ fn render_voiced(
     let mut aspirate_low = 0.0;
     let mut whisper_low = 0.0;
     let mut whisper_air = 0.0;
+    let mut whisper_nasal_air = 0.0;
+    let mut vocal_effort = 0.0;
     let mut note_index = 0;
     let mut dynamic_index = 0;
     // Glottal source state.
@@ -779,6 +782,8 @@ fn render_voiced(
             aspirate_low = 0.0;
             whisper_low = 0.0;
             whisper_air = 0.0;
+            whisper_nasal_air = 0.0;
+            vocal_effort = 0.0;
             if let Some(filter) = &mut whisper_filter {
                 filter.state = [0.0; 2];
             }
@@ -875,6 +880,15 @@ fn render_voiced(
             0.012
         };
         let stop_release_time = stop_release_limit.min(duration * 0.4);
+        let effort_target = if shape.vowel {
+            0.30 + 0.70 * accent.clamp(0.0, 1.0)
+        } else if shape.voice > 0.0 && shape.noise == 0.0 {
+            // Carry some pressure through nasals and other resonant consonants.
+            0.24
+        } else {
+            0.0
+        };
+        let whisper_nasal_target = f64::from(shape.nasal > 0.0);
         for (frame, sample) in samples.iter_mut().enumerate().take(end).skip(start) {
             let time = frame as f64 / rate;
             let elapsed = (time - phone.start).max(0.0);
@@ -895,15 +909,11 @@ fn render_voiced(
             } else {
                 0.0
             };
-            let vocal_effort = if shout && shape.vowel {
-                // Build pressure across the vowel. Stressed syllables carry
-                // more of the effort than the vowels between them.
-                let progress = elapsed / duration;
-                let envelope = smooth(progress / 0.30) * smooth((1.0 - progress) / 0.35);
-                envelope * (0.30 + 0.70 * stress.clamp(0.0, 1.0))
-            } else {
-                0.0
-            };
+            if shout {
+                // Pressure carries through the syllable instead of restarting
+                // at every vowel boundary.
+                vocal_effort += effort_follow * (effort_target - vocal_effort);
+            }
             let (source, flow) = if whisper {
                 (0.0, 0.0)
             } else {
@@ -1046,7 +1056,9 @@ fn render_voiced(
                 // In a whisper the glottis passes shaped air without periodic vibration.
                 whisper_low += whisper_high_pass * (white - whisper_low);
                 whisper_air += whisper_low_pass * (white - whisper_low - whisper_air);
-                4.5 * noise_gain * filter.next(whisper_air)
+                // Nasals keep some low airflow even when the mouth is closed.
+                whisper_nasal_air += nasal_follow * (whisper_nasal_target - whisper_nasal_air);
+                4.5 * noise_gain * filter.next(whisper_air + 1.8 * whisper_nasal_air * whisper_low)
             } else {
                 source + breath * flow * breath_level * breath_gain
             };

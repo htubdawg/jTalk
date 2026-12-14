@@ -47,12 +47,25 @@ fn whisper_is_aperiodic_and_shout_projects_at_the_same_base_pitch() {
     assert!(correlation(&normal.samples, 384) > 0.99);
     assert!(correlation(&whisper.samples, 384).abs() < 0.5);
     assert!(correlation(&shout.samples, 384) > 0.99);
-    let center_emphasis = |audio: &[f32]| {
-        let power = |window: &[f32]| window.iter().map(|v| v * v).sum::<f32>();
-        // Both windows span ten pitch periods and come after the phrase fade-in.
-        power(&audio[9600..13_440]) / power(&audio[1920..5760])
-    };
-    assert!(center_emphasis(&shout.samples) > 1.3 * center_emphasis(&normal.samples));
+    let mut split = plan.clone();
+    split.phones[0].end = 0.25;
+    split.phones.push(Phone {
+        symbol: "AA".into(),
+        start: 0.25,
+        end: 0.5,
+    });
+    let split_shout = render_with_delivery(
+        RenderInput::Speech(&split),
+        voice,
+        rate,
+        RenderOptions::default(),
+        SpeechDelivery::Shout,
+    )
+    .unwrap();
+    assert!(
+        split_shout.samples == shout.samples,
+        "splitting a held vowel should leave shout effort continuous"
+    );
     assert!(shout.samples.iter().all(|sample| sample.abs() < 0.721));
     let higher_pitch = Voice {
         speech_hz: 190.0,
@@ -61,6 +74,39 @@ fn whisper_is_aperiodic_and_shout_projects_at_the_same_base_pitch() {
     assert_eq!(
         render_delivery(higher_pitch, SpeechDelivery::Whisper).samples,
         whisper.samples
+    );
+}
+
+#[test]
+fn whisper_carries_low_airflow_through_a_nasal() {
+    let rate = 48_000;
+    let plan = Plan {
+        phones: [("AA", 0.0, 0.16), ("M", 0.16, 0.25), ("AA", 0.25, 0.45)]
+            .into_iter()
+            .map(|(symbol, start, end)| Phone {
+                symbol: symbol.into(),
+                start,
+                end,
+            })
+            .collect(),
+        duration: 0.45,
+        ..Plan::default()
+    };
+    let whisper = render_with_delivery(
+        RenderInput::Speech(&plan),
+        Voice::robot(),
+        rate,
+        RenderOptions::default(),
+        SpeechDelivery::Whisper,
+    )
+    .unwrap();
+    let power = |window: &[f32]| window.iter().map(|v| v * v).sum::<f32>();
+    let vowel = power(&whisper.samples[3360..4800]);
+    let nasal = power(&whisper.samples[9600..11_040]);
+    let ratio = nasal / vowel;
+    assert!(
+        (0.015..0.50).contains(&ratio),
+        "nasal-to-vowel power {ratio}"
     );
 }
 
