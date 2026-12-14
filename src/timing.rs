@@ -75,7 +75,7 @@ pub(crate) fn append_durations(phrase: &[(&str, Vec<Sound>)], durations: &mut Ve
 }
 
 /// Give shouted stops less time in closure while preserving phrase gaps.
-pub(crate) fn retime_shout(plan: &Plan, connected: bool) -> Option<Plan> {
+pub(crate) fn retime_shout(plan: &Plan, connected: bool, accents: &[f64]) -> Option<Plan> {
     let is_stop = |symbol: &str| matches!(symbol, "P" | "T" | "K" | "B" | "D" | "G");
     let mut durations: Vec<_> = plan
         .phones
@@ -101,6 +101,20 @@ pub(crate) fn retime_shout(plan: &Plan, connected: bool) -> Option<Plan> {
         .collect();
     if connected {
         redistribute_shout_joins(plan, &mut durations);
+        for (index, pair) in plan.phones.windows(2).enumerate() {
+            let [vowel, stop] = pair else {
+                unreachable!();
+            };
+            if vowel.symbol == "AE"
+                && stop.symbol == "K"
+                && (vowel.end - stop.start).abs() < 1e-8
+                && accents.get(index).is_some_and(|&accent| accent >= 0.75)
+            {
+                // Sustain the stressed vowel in /æk/ while keeping the K closure.
+                let duration = durations[index].unwrap_or(vowel.end - vowel.start);
+                durations[index] = Some(duration + (0.47 * duration).min(0.085));
+            }
+        }
     }
     if durations.iter().all(Option::is_none) {
         return None;

@@ -400,7 +400,12 @@ pub fn render_with_delivery(
         return Err(invalid("whisper and shout delivery are for dialogue only"));
     }
     let adjusted = if delivery == SpeechDelivery::Shout {
-        retime_shout(plan, options.articulation == SpeechArticulation::Connected)
+        let accents = performance.map_or(&[][..], |p| p.accents.as_slice());
+        retime_shout(
+            plan,
+            options.articulation == SpeechArticulation::Connected,
+            accents,
+        )
     } else {
         None
     };

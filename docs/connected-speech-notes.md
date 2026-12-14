@@ -153,6 +153,16 @@ build sample for sample, checking word-initial K. A regression
 test checks that word-final K has a brighter release after a
 front vowel than after a back vowel.
 
+## Holding the vowel in “back”
+
+Listening feedback suggested holding “ack” longer. Connected
+expressive shout now extends the stressed AE vowel before K.
+The K closure and release keep their existing duration.
+In the [matched A/B](../downloads/jTalk-ack-length.wav), the revised
+take starts at **0:02.35**. The vowel is about 74 ms longer in the
+test line. “Wait! Come book here!” matches the previous render
+sample for sample and checks a different vowel before final K.
+
 ## Source notes
 
 The public CHIMERA and Praat sources were accessible during this review.

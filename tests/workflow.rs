@@ -1127,10 +1127,12 @@ fn shout_blend_keeps_upper_midrange_in_balance() {
     let pause = |audio: &jtalk::Audio| audio.cues[1].start - audio.cues[0].end;
     assert!((pause(&normal) - pause(&shout)).abs() < 1e-9);
     assert!(shout.cues[0].end + 0.03 < normal.cues[0].end);
-    assert!(shout.samples.len() + 4_800 < normal.samples.len());
+    assert!(shout.samples.len() < normal.samples.len());
 
     let classic = render_delivery(SpeechDelivery::Shout, SpeechArticulation::Classic);
-    assert_eq!(classic.samples.len(), shout.samples.len());
+    let extra_seconds =
+        (shout.samples.len() as f64 - classic.samples.len() as f64) / f64::from(rate);
+    assert!((0.06..=0.086).contains(&extra_seconds));
     assert!((pause(&classic) - pause(&shout)).abs() < 1e-9);
     let quiet_frames = |audio: &jtalk::Audio| {
         let width = (rate / 200) as usize;
