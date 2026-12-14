@@ -76,7 +76,9 @@ Use `speak --delivery whisper` for speech driven by airflow or
 `speak --delivery shout` for a more projected voice with stronger
 vowel emphasis. Both can be combined with `--expressive`. Hear the
 same phrase in all three styles in the
-[delivery comparison](downloads/jTalk-delivery-comparison.wav).
+[delivery comparison](downloads/jTalk-delivery-comparison.wav). The
+[shout comparison](downloads/jTalk-shout-comparison.wav) compares two
+shout renders of “Wait! Come back here!” at matched loudness.
 
 Add `--oversample` to `speak` or `sing` to render at twice the WAV rate
 internally and filter before downsampling. See the

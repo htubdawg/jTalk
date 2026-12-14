@@ -507,6 +507,7 @@ impl Biquad {
 const NASAL_POLE: f64 = 270.0;
 /// Calibrates the vocal tract output against consonant turbulence.
 const TRACT_GAIN: f64 = 0.02;
+const UNSTRESSED_SHOUT_EFFORT: f64 = 0.30;
 /// Level of aspiration noise (H and stop release) entering the vocal tract.
 const ASPIRATION: f64 = 1.8;
 /// Level of glottal breath noise at a Breath setting of 1.
@@ -881,7 +882,7 @@ fn render_voiced(
         };
         let stop_release_time = stop_release_limit.min(duration * 0.4);
         let effort_target = if shape.vowel {
-            0.30 + 0.70 * accent.clamp(0.0, 1.0)
+            UNSTRESSED_SHOUT_EFFORT + 0.70 * accent.clamp(0.0, 1.0)
         } else if shape.voice > 0.0 && shape.noise == 0.0 {
             // Carry some pressure through nasals and other resonant consonants.
             0.24
@@ -921,7 +922,10 @@ fn render_voiced(
                 // wander, per-cycle jitter and vibrato.
                 let target_hz = f0(time, &mut pitch_index);
                 let target_hz = if shout {
-                    (target_hz * (1.0 + 0.24 * stress.clamp(0.0, 1.0))).min(rate * 0.4)
+                    // Pitch follows the carried effort rather than peaking
+                    // independently on each stressed vowel.
+                    let accent_effort = (vocal_effort - UNSTRESSED_SHOUT_EFFORT).max(0.0);
+                    (target_hz * (1.0 + 0.22 * accent_effort)).min(rate * 0.4)
                 } else {
                     target_hz
                 };
