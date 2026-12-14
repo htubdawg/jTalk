@@ -60,7 +60,8 @@ The default is `--prosody legacy`. Rust callers can select the preview with
 
 Use `--articulation connected` with `jtalk speak` to try anticipatory vowel
 transitions and context-dependent K/G releases. It can be used with either
-prosody mode. The default is `--articulation classic`.
+prosody mode. The default is `--articulation classic`. See the
+[connected speech research notes](docs/connected-speech-notes.md).
 
 Use `--timing contextual` with `jtalk speak` to try phone durations fitted
 from aligned English speech. It works with either prosody or articulation

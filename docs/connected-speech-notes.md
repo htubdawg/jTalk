@@ -1,0 +1,77 @@
+# Connected speech research notes for jTalk
+
+The [supplied research guide](research/connected_speech_synthesis.md)
+describes overlapping articulation and phrase-level prosody. Both ideas
+fit jTalk’s offline formant synthesizer. The original guide is preserved
+as supplied. Its example targets, timing ranges, and pronunciation
+spellings are starting points for experiments.
+
+## What jTalk already does
+
+| Idea in the guide | Current implementation |
+| --- | --- |
+| Link ordinary word boundaries | Words within a phrase are scheduled back to back. Pitch smoothing and vocal-tract filter state carry across contiguous phones. Punctuation creates phrase pauses. [Planner](../src/english.rs) · [Renderer](../src/synth.rs) |
+| Anticipate upcoming sounds | Connected articulation already moves a vowel toward selected following vowels, glides, liquids, and nasals. K and G adjust their release spectrum when followed directly by a vowel or W. H borrows the following phone’s formants. [Renderer](../src/synth.rs) |
+| Model rhythm and emphasis | Preview prosody supplies a phrase contour. Contextual timing fits phone duration from aligned speech. Expressive dialogue also chooses weak forms in selected contexts. [Expressive preview](expressive-preview.md) · [Timing evaluation](contextual-timing.md) |
+| Give consonants their own acoustic cues | Stop closure, release noise, aspiration, and the onset of the next voiced sound have separate controls. [Consonant noise notes](consonant-noise.md) |
+
+A global smoothstep would overlap with the smooth transitions already in
+the renderer. The useful extension is to choose which gestures can
+overlap for a particular pair of sounds and let each gesture finish on
+its own schedule.
+
+## The shout’s broken-up cadence
+
+On the restored “Wait! Come back here!” render, the quiet stretches near
+“come back” and “back here” lasted about 60 ms and 125 ms. These are
+5 ms RMS windows at least 35 dB below the phrase’s loudest window.
+They describe low energy in this one render. The earlier cadence pass
+shortened these stretches and shifted phrase emphasis at the same time.
+Listening feedback rejected that pass, so shorter low-energy intervals
+alone are a poor acceptance criterion. [Restored comparison](../downloads/jTalk-shout-flow.wav)
+
+“Back here” gives us a specific transition to test. K releases through a
+short noise envelope, then H starts its own aspiration envelope through
+the tract. K’s release rule sees H as its immediate neighbor, while H
+has access to the following vowel. A shared release-to-aspiration
+transition across contiguous K–H–vowel sounds would let the vowel
+shape emerge during the hand-off. CHIMERA demonstrates the broader
+principle of overlapping gestures. Praat’s KlattGrid provides a
+formant-synthesis example with separate, time-varying controls for
+aspiration and frication. [CHIMERA gestures](https://github.com/jamesondh/chimera-vocal-synth/blob/main/docs/architecture.md#L123-L130) · [Praat KlattGrid](https://github.com/praat/praat/blob/master/dwtools/KlattGrid.cpp#L1968)
+
+## First experiment
+
+1. Start from the restored shout. Keep the phone schedule, phrase
+   pause after “Wait,” pitch contour, voiced source, and consonant
+   gains fixed.
+2. For contiguous K–H–vowel joins, overlap K’s release envelope with
+   the start of H’s aspiration as the tract moves toward the vowel.
+   Keep K’s burst on its current turbulence path and use the existing
+   aspiration source and filter state for H. Keep both phone identities
+   and the K release landmark. Use the current release and H energy
+   as a reference for the overlap.
+3. Compare the baseline and this change at matched loudness. Include
+   “Wait! Come back here!”, “walk home,” “walk in,” and “Walk. Home.”
+   The last two check an ordinary K-to-vowel release and a deliberate
+   phrase break. Listen for a clearer connection without extra hiss
+   or loss of K and H. Check timing, release audibility, and transient
+   peaks as supporting measurements.
+4. If “come back” still sounds detached, run a separate M–B test:
+   taper nasal voicing into the closed B while keeping the lips
+   closed. That tests the hand-off without bundling it with K–H.
+
+An aligned human call would help tune the overlap and judge the
+cadence. The earlier timing-and-pitch comparison used two spoken
+LibriTTS-R lines and got mixed results. A reference for this experiment
+should match the shouted delivery and the word boundaries we want to
+study. The comparison can stay fully synthesized. [Earlier recorded-speech diagnostic](reference-diagnostic.md)
+
+## Source notes
+
+The public CHIMERA and Praat sources were accessible during this review.
+The Cambridge chapter, Aalto textbook page, and DOI metadata requests
+could not be verified from this environment. The guide itself marks two
+review titles as unverified. Its FastSpeech 2 reference illustrates
+separate pitch, duration, and energy controls. For jTalk, the immediate
+test fits the existing procedural renderer.
