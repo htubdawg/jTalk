@@ -768,7 +768,18 @@ fn render_voiced(
         let has_oral_closure =
             |symbol: &str| symbol == "B" || (expressive && matches!(symbol, "D" | "G"));
         let closed_voiced_stop = has_oral_closure(&phone.symbol);
-        let closing_into_stop = !singing && next_phone.is_some_and(|p| has_oral_closure(&p.symbol));
+        let connected_shout = shout && options.articulation == SpeechArticulation::Connected;
+        let is_bilabial_nasal = |symbol: &str| matches!(symbol, "M" | "EM");
+        let nasal_into_b = connected_shout
+            && is_bilabial_nasal(&phone.symbol)
+            && next_phone.is_some_and(|p| p.symbol == "B");
+        let carried_nasal = previous.filter(|_| {
+            connected_shout
+                && bilabial_stop
+                && prior_phone.is_some_and(|p| is_bilabial_nasal(&p.symbol))
+        });
+        let closing_into_stop =
+            !singing && !nasal_into_b && next_phone.is_some_and(|p| has_oral_closure(&p.symbol));
         let prevoiced_stop =
             closed_voiced_stop && previous.is_some_and(|profile| profile.voice > 0.0);
         let accent = performance
@@ -1112,8 +1123,17 @@ fn render_voiced(
             } else {
                 1.0
             };
+            // M and B share a lip closure. Close the nasal route gradually at
+            // the start of B, before the lips open for its separate release.
+            let nasal_carry = if carried_nasal.is_some() {
+                let fade = (duration - stop_release_time).min(0.036);
+                1.0 - smooth(elapsed / fade)
+            } else {
+                0.0
+            };
+            let tract_opening = oral_opening + nasal_carry;
             let closure_voice = if prevoiced_stop && !whisper {
-                0.012 * (TAU * phase).sin() * attack * (1.0 - oral_opening)
+                0.012 * (TAU * phase).sin() * attack * (1.0 - oral_opening) * (1.0 - nasal_carry)
             } else {
                 0.0
             };
@@ -1128,7 +1148,7 @@ fn render_voiced(
                 source + breath * flow * breath_level * breath_gain
             };
             let excitation =
-                oral_opening * (voicing * phonation + aspiration * ASPIRATION * aspirate);
+                tract_opening * (voicing * phonation + aspiration * ASPIRATION * aspirate);
 
             // Approach the next articulation during the end of the vowel.
             let progress = anticipation
@@ -1145,6 +1165,9 @@ fn render_voiced(
                     let handoff = smooth((time - gesture.start) / stop_release_time);
                     target = lerp(target, gesture.vowel_formants[band], handoff);
                 }
+                if let Some(nasal) = carried_nasal {
+                    target = lerp(target, nasal.last[band], nasal_carry);
+                }
                 let shift = if band == 0 && whisper { 1.16 } else { 1.0 };
                 let target = target * voice.formant_scale * shift;
                 *formant += phone_formant_follow[band] * (target - *formant);
@@ -1154,6 +1177,9 @@ fn render_voiced(
             } else {
                 NASAL_POLE
             };
+            if let Some(nasal) = carried_nasal {
+                zero_target = lerp(zero_target, nasal.nasal * voice.formant_scale, nasal_carry);
+            }
             if let Some(shift) = &anticipation
                 && shift.nasal > 0.0
             {
@@ -1240,7 +1266,7 @@ fn render_voiced(
             } else {
                 1.0
             };
-            let mut value = (TRACT_GAIN * tract_out * oral_opening * oral_exit + closure_voice)
+            let mut value = (TRACT_GAIN * tract_out * tract_opening * oral_exit + closure_voice)
                 * edge
                 + consonant_gain * noise;
             if let Some(performance) = performance {

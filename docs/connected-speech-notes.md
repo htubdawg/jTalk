@@ -83,6 +83,21 @@ rendered sample for sample as before, checking both a punctuation
 pause and a direct K-to-vowel join. The recording lets listeners
 judge whether the change helps the phrase flow.
 
+## M–B listening comparison
+
+Listening feedback found little difference in the K–H comparison.
+The [M–B comparison](../downloads/jTalk-nasal-handoff.wav) tests
+the preceding join in “come back.” Connected shout now carries
+nasal voicing from M into the beginning of B’s closed-lip interval
+and fades it before the B release. The closure, release timing,
+and overall phrase duration are shared between the two takes.
+
+The revised take starts at **0:02.35**. RMS rose 5.8 dB in the
+35 ms window centered near the M–B join, while whole-line 4–8 kHz
+energy changed by 0.03 dB. “Come. Back. Look back.” matched the
+previous output sample for sample, checking a phrase break and a
+B onset without a preceding M.
+
 ## Source notes
 
 The public CHIMERA and Praat sources were accessible during this review.

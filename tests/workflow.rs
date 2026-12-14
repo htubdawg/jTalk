@@ -134,6 +134,54 @@ fn shouted_k_release_flows_into_h_across_a_contiguous_join() {
 }
 
 #[test]
+fn shouted_b_carries_nasal_voicing_from_contiguous_m() {
+    let rate = 48_000;
+    let mut plan = Plan {
+        phones: [("M", 0.0, 0.08), ("B", 0.08, 0.13), ("AA", 0.13, 0.30)]
+            .into_iter()
+            .map(|(symbol, start, end)| Phone {
+                symbol: symbol.into(),
+                start,
+                end,
+            })
+            .collect(),
+        duration: 0.30,
+        ..Plan::default()
+    };
+    let render_join = |plan: &Plan, articulation| {
+        render_with_delivery(
+            RenderInput::Speech(plan),
+            Voice::robot(),
+            rate,
+            RenderOptions {
+                articulation,
+                ..RenderOptions::default()
+            },
+            SpeechDelivery::Shout,
+        )
+        .unwrap()
+        .samples
+    };
+    let classic = render_join(&plan, SpeechArticulation::Classic);
+    let connected = render_join(&plan, SpeechArticulation::Connected);
+    let ratio = |samples: &[f32]| {
+        let power = |window: &[f32]| window.iter().map(|v| v * v).sum::<f32>();
+        power(&samples[4080..4800]) / power(&samples[7200..7920])
+    };
+    assert!(ratio(&connected) > 2.0 * ratio(&classic));
+
+    for phone in &mut plan.phones[1..] {
+        phone.start += 0.06;
+        phone.end += 0.06;
+    }
+    plan.duration += 0.06;
+    assert!(
+        render_join(&plan, SpeechArticulation::Classic)
+            == render_join(&plan, SpeechArticulation::Connected)
+    );
+}
+
+#[test]
 fn whisper_carries_low_airflow_through_a_nasal() {
     let rate = 48_000;
     let plan = Plan {
