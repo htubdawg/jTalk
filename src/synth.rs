@@ -376,9 +376,9 @@ pub fn render_with_options(
     render_with_delivery(input, voice, sample_rate, options, SpeechDelivery::Normal)
 }
 
-/// Render with a delivery style. Shouting adjusts consonant closures and brief
-/// pauses, with returned cues in the adjusted timing. Sung scores support
-/// normal delivery only.
+/// Render with a delivery style. Shouting shortens long consonant closures,
+/// and returned cues follow the adjusted timing. Sung scores support normal
+/// delivery only.
 pub fn render_with_delivery(
     input: RenderInput<'_>,
     voice: Voice,
@@ -720,7 +720,6 @@ fn render_voiced(
         }
     };
 
-    let mut shout_focus = None;
     for (index, phone) in plan.phones.iter().enumerate() {
         const BOUNDARY_TOLERANCE: f64 = 1e-8;
         let contiguous =
@@ -758,34 +757,6 @@ fn render_voiced(
             .and_then(|p| p.accents.get(index))
             .copied()
             .unwrap_or(0.0);
-        if shout
-            && prior_phone.is_none()
-            && let Some(performance) = performance
-        {
-            let phrase = &plan.phones[index..];
-            let length = phrase
-                .windows(2)
-                .position(|pair| !contiguous(&pair[0], &pair[1]))
-                .map_or(phrase.len(), |boundary| boundary + 1);
-            let phones = index..index + length;
-            let has_accent = |i, threshold| {
-                performance
-                    .accents
-                    .get(i)
-                    .is_some_and(|&accent| accent >= threshold)
-            };
-            // Share one main emphasis across the call. Explicit stress takes priority.
-            shout_focus = phones
-                .clone()
-                .rev()
-                .find(|&i| has_accent(i, 1.01))
-                .or_else(|| phones.rev().find(|&i| has_accent(i, 0.75)));
-        }
-        let accent = if shout && shout_focus.is_some_and(|focus| focus != index) && accent <= 1.0 {
-            0.45 * accent
-        } else {
-            accent
-        };
         // H is aspiration shaped by the vocal tract of the following sound.
         if shape.aspiration > 0.0
             && let Some(following) = next
