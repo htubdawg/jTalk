@@ -596,6 +596,12 @@ impl ReleaseAspiration {
     }
 }
 
+// Dialogue transition speed and pitch depth, at their earlier values until a
+// listening choice selects new ones.
+const WAH_FORMANT_SECONDS: f64 = 0.012;
+const WAH_GLIDE_SECONDS: f64 = 0.008;
+const WAH_PITCH_DEPTH: f64 = 1.0;
+
 fn render_voiced(
     plan: &Plan,
     voice: Voice,
@@ -620,8 +626,8 @@ fn render_voiced(
         f64::from(seed) / f64::from(u32::MAX) * 2.0 - 1.0
     };
     let follow = |seconds: f64| 1.0 - (-1.0 / (seconds * rate)).exp();
-    let formant_follow = follow(0.012);
-    let glide_follow = follow(0.008);
+    let formant_follow = follow(if singing { 0.012 } else { WAH_FORMANT_SECONDS });
+    let glide_follow = follow(if singing { 0.008 } else { WAH_GLIDE_SECONDS });
     let gesture_follow = [follow(0.009), follow(0.012), follow(0.016)];
     let nasal_follow = follow(0.018);
     let pitch_follow = follow(0.015);
@@ -1023,6 +1029,11 @@ fn render_voiced(
                 // Pitch: the planned contour with rounded corners, then slow
                 // wander, per-cycle jitter and vibrato.
                 let target_hz = f0(time, &mut pitch_index);
+                let target_hz = if singing || WAH_PITCH_DEPTH == 1.0 {
+                    target_hz
+                } else {
+                    voice.speech_hz * (target_hz / voice.speech_hz).powf(WAH_PITCH_DEPTH)
+                };
                 let target_hz = if shout {
                     // Pitch follows the carried effort rather than peaking
                     // independently on each stressed vowel.
