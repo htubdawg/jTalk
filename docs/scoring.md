@@ -77,5 +77,9 @@ defined in [`tools/score/cases.toml`](../tools/score/cases.toml).
 | Stop bursts and voice onset | Blind A/B, 10 lines | Previous build preferred, reverted |
 | LF glottal source: crisper, warmer, lively vs current | Pick one of four | Current voice picked, source removed |
 | Room tail, softer static, both vs current | Pick one of four | Softer static picked; all heard as nearly identical |
+| Current, steady (no jitter, oversampled), cleanest, flowing | Pick one of four | Steady picked, now the desktop default, but with some "wah-wah" |
+| Faster formants, flatter pitch, both vs steady | Pick one of four | No audible difference, dropped |
+| Monotone, loudness leveler, lighter jitter vs steady | Pick one of four | Wah still heard on N-O in "north", dropped |
+| Velum release, plus vowel-coloured R, plus louder nasal hum vs steady | Pick one of four | Velum release alone picked, now the dialogue default |
 
-`tools/score/choices.py` makes the pick-one page used in the last round.
+`tools/score/choices.py` makes the pick-one pages used in the last rounds.

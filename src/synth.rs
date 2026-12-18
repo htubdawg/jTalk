@@ -550,10 +550,7 @@ struct Anticipation {
 impl Anticipation {
     fn into_phone(duration: f64, next: &Phone, profile: Profile) -> Option<Self> {
         let (seconds, mix): (f64, [f64; 3]) = match next.symbol.as_str() {
-            "R" => (
-                0.055,
-                [0.32 * WAH_R_COLOR, 0.44 * WAH_R_COLOR, 0.72 * WAH_R_COLOR],
-            ),
+            "R" => (0.055, [0.32, 0.44, 0.72]),
             "W" => (0.045, [0.32, 0.65, 0.22]),
             "Y" => (0.04, [0.35, 0.60, 0.25]),
             "L" | "EL" => (0.045, [0.25, 0.45, 0.20]),
@@ -599,59 +596,6 @@ impl ReleaseAspiration {
     }
 }
 
-// Dialogue transition speed and pitch depth, at their earlier values until a
-// listening choice selects new ones.
-const WAH_FORMANT_SECONDS: f64 = 0.012;
-const WAH_GLIDE_SECONDS: f64 = 0.008;
-const WAH_PITCH_DEPTH: f64 = 1.0;
-const WAH_NASAL_SECONDS: f64 = 0.018;
-const WAH_LEVELER: bool = false;
-/// Release a nasal by closing the velum (fading the nasal branch out) rather
-/// than sweeping its anti-resonance down through the vowel.
-const WAH_NASAL_CROSSFADE: bool = false;
-/// How far a syllable-initial nasal's F2 and F3 sit toward the following vowel.
-const WAH_NASAL_COARTIC: f64 = 0.0;
-/// Scale on how strongly a vowel takes on R colouring before R.
-const WAH_R_COLOR: f64 = 1.0;
-/// How far an R after a vowel keeps that vowel's F1 and F2. R colouring
-/// still comes from the lowered F3.
-const WAH_SOFT_R: f64 = 0.0;
-/// Scale on nasal murmur loudness relative to the vowels beside it.
-const WAH_NASAL_VOICE: f64 = 1.0;
-
-/// Even out syllable-to-syllable loudness: a 3:1 leveler on a 40 ms
-/// envelope that leaves near-silence alone.
-fn level(samples: &mut [f32], rate: f64) {
-    let attack = 1.0 - (-1.0 / (0.010 * rate)).exp();
-    let release = 1.0 - (-1.0 / (0.060 * rate)).exp();
-    let peak = samples.iter().fold(0.0_f32, |p, s| p.max(s.abs())) as f64;
-    if peak <= 0.0 {
-        return;
-    }
-    let mut envelope = 0.0;
-    let mut gains = Vec::with_capacity(samples.len());
-    for sample in samples.iter() {
-        let power = f64::from(*sample).powi(2);
-        let coefficient = if power > envelope { attack } else { release };
-        envelope += coefficient * (power - envelope);
-        let db = 10.0 * (envelope.max(1e-20) / (peak * peak)).log10();
-        // Above -40 dB, reduce level differences by 3:1 toward -12 dB.
-        let gain_db = if db > -40.0 {
-            (-12.0 - db) * (2.0 / 3.0)
-        } else {
-            0.0
-        };
-        gains.push(10_f64.powf(gain_db.clamp(-12.0, 12.0) / 20.0));
-    }
-    // Smooth the gain so the leveler itself does not flutter.
-    let smooth_gain = 1.0 - (-1.0 / (0.015 * rate)).exp();
-    let mut gain = 1.0;
-    for (sample, target) in samples.iter_mut().zip(gains) {
-        gain += smooth_gain * (target - gain);
-        *sample = (f64::from(*sample) * gain) as f32;
-    }
-}
-
 fn render_voiced(
     plan: &Plan,
     voice: Voice,
@@ -676,11 +620,10 @@ fn render_voiced(
         f64::from(seed) / f64::from(u32::MAX) * 2.0 - 1.0
     };
     let follow = |seconds: f64| 1.0 - (-1.0 / (seconds * rate)).exp();
-    let formant_follow = follow(if singing { 0.012 } else { WAH_FORMANT_SECONDS });
-    let glide_follow = follow(if singing { 0.008 } else { WAH_GLIDE_SECONDS });
+    let formant_follow = follow(0.012);
+    let glide_follow = follow(0.008);
     let gesture_follow = [follow(0.009), follow(0.012), follow(0.016)];
     let nasal_follow = follow(0.018);
-    let nasal_zero_follow = follow(WAH_NASAL_SECONDS);
     let pitch_follow = follow(0.015);
     let effort_follow = follow(0.028);
     let expressive = performance.is_some();
@@ -848,31 +791,6 @@ fn render_voiced(
         } else {
             [formant_follow; 3]
         };
-        if WAH_NASAL_COARTIC > 0.0
-            && !singing
-            && shape.nasal > 0.0
-            && let Some(vowel) = next.filter(|p| p.vowel)
-        {
-            for band in 1..3 {
-                let hz = lerp(shape.first[band], vowel.first[band], WAH_NASAL_COARTIC);
-                shape.first[band] = hz;
-                shape.last[band] = hz;
-            }
-        }
-        if WAH_SOFT_R > 0.0
-            && !singing
-            && phone.symbol == "R"
-            && let Some(vowel) = previous.filter(|p| p.vowel)
-        {
-            for band in 0..2 {
-                let hz = lerp(shape.first[band], vowel.last[band], WAH_SOFT_R);
-                shape.first[band] = hz;
-                shape.last[band] = hz;
-            }
-        }
-        if WAH_NASAL_VOICE != 1.0 && !singing && shape.nasal > 0.0 {
-            shape.voice = (shape.voice * WAH_NASAL_VOICE).min(1.0);
-        }
         if let Some(vowel) = w_vowel {
             // Release lip rounding during W itself, into the vowel it leads to.
             for (band, mix) in [0.62, 0.90, 0.70].into_iter().enumerate() {
@@ -1113,11 +1031,6 @@ fn render_voiced(
                 // Pitch: the planned contour with rounded corners, then slow
                 // wander, per-cycle jitter and vibrato.
                 let target_hz = f0(time, &mut pitch_index);
-                let target_hz = if singing || WAH_PITCH_DEPTH == 1.0 {
-                    target_hz
-                } else {
-                    voice.speech_hz * (target_hz / voice.speech_hz).powf(WAH_PITCH_DEPTH)
-                };
                 let target_hz = if shout {
                     // Pitch follows the carried effort rather than peaking
                     // independently on each stressed vowel.
@@ -1324,14 +1237,12 @@ fn render_voiced(
                     0.8 * progress,
                 );
             }
-            zero_hz += if singing {
-                nasal_follow
-            } else {
-                nasal_zero_follow
-            } * (zero_target - zero_hz);
-            let mut tract_out = if WAH_NASAL_CROSSFADE && !singing {
-                // The anti-resonance stays where the last nasal put it; the
-                // velum fades the nasal branch in and out around it.
+            zero_hz += nasal_follow * (zero_target - zero_hz);
+            let mut tract_out = if !singing {
+                // In dialogue the velum closes on the nasal branch rather than
+                // sweeping its anti-resonance down through the next vowel,
+                // which was heard as a "wah" on words such as "north". The
+                // anti-resonance stays where the last nasal put it.
                 let mut open_target = f64::from(shape.nasal > 0.0);
                 if shape.nasal > 0.0 {
                     velum_hz = shape.nasal * voice.formant_scale;
@@ -1444,9 +1355,6 @@ fn render_voiced(
             }
             *sample = value as f32;
         }
-    }
-    if WAH_LEVELER && !singing {
-        level(&mut samples, rate);
     }
     finish(&mut samples, voice.gain, expressive, shout);
     Ok(samples)
