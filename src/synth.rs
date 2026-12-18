@@ -596,12 +596,9 @@ impl ReleaseAspiration {
     }
 }
 
-/// Experiment: dialogue voicing ramps at phone edges, and the lowest voicing
-/// level of a voiced consonant relative to a vowel.
-const FLOW_ATTACK_SECONDS: f64 = 0.010;
-const FLOW_RELEASE_SECONDS: f64 = 0.014;
-const FLOW_VOICED_FLOOR: f64 = 0.0;
-const FLOW_FORMANT_SECONDS: f64 = 0.012;
+/// How quickly dialogue formants move between phones. A slower glide was
+/// picked over the original 12 ms snap, which sounded choppy.
+const DIALOGUE_FORMANT_SECONDS: f64 = 0.030;
 
 fn render_voiced(
     plan: &Plan,
@@ -627,7 +624,11 @@ fn render_voiced(
         f64::from(seed) / f64::from(u32::MAX) * 2.0 - 1.0
     };
     let follow = |seconds: f64| 1.0 - (-1.0 / (seconds * rate)).exp();
-    let formant_follow = follow(if singing { 0.012 } else { FLOW_FORMANT_SECONDS });
+    let formant_follow = follow(if singing {
+        0.012
+    } else {
+        DIALOGUE_FORMANT_SECONDS
+    });
     let glide_follow = follow(0.008);
     let gesture_follow = [follow(0.009), follow(0.012), follow(0.016)];
     let nasal_follow = follow(0.018);
@@ -1143,17 +1144,9 @@ fn render_voiced(
                 white
             };
 
-            let (attack_time, release_time) = if singing {
-                (0.010, 0.014)
-            } else {
-                (FLOW_ATTACK_SECONDS, FLOW_RELEASE_SECONDS)
-            };
-            let attack = smooth(elapsed / attack_time.min(duration * 0.27));
-            let release = smooth(remaining / release_time.min(duration * 0.27));
+            let attack = smooth(elapsed / 0.010_f64.min(duration * 0.27));
+            let release = smooth(remaining / 0.014_f64.min(duration * 0.27));
             let mut voicing = shape.voice;
-            if !singing && shape.voice > 0.0 && !shape.vowel {
-                voicing = voicing.max(FLOW_VOICED_FLOOR);
-            }
             if shape.voice > 0.0 {
                 // Share the same midpoint at neighbouring voiced boundaries.
                 let attack_floor = previous
