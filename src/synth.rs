@@ -601,6 +601,41 @@ impl ReleaseAspiration {
 const WAH_FORMANT_SECONDS: f64 = 0.012;
 const WAH_GLIDE_SECONDS: f64 = 0.008;
 const WAH_PITCH_DEPTH: f64 = 1.0;
+const WAH_NASAL_SECONDS: f64 = 0.018;
+const WAH_LEVELER: bool = false;
+
+/// Even out syllable-to-syllable loudness: a 3:1 leveler on a 40 ms
+/// envelope that leaves near-silence alone.
+fn level(samples: &mut [f32], rate: f64) {
+    let attack = 1.0 - (-1.0 / (0.010 * rate)).exp();
+    let release = 1.0 - (-1.0 / (0.060 * rate)).exp();
+    let peak = samples.iter().fold(0.0_f32, |p, s| p.max(s.abs())) as f64;
+    if peak <= 0.0 {
+        return;
+    }
+    let mut envelope = 0.0;
+    let mut gains = Vec::with_capacity(samples.len());
+    for sample in samples.iter() {
+        let power = f64::from(*sample).powi(2);
+        let coefficient = if power > envelope { attack } else { release };
+        envelope += coefficient * (power - envelope);
+        let db = 10.0 * (envelope.max(1e-20) / (peak * peak)).log10();
+        // Above -40 dB, reduce level differences by 3:1 toward -12 dB.
+        let gain_db = if db > -40.0 {
+            (-12.0 - db) * (2.0 / 3.0)
+        } else {
+            0.0
+        };
+        gains.push(10_f64.powf(gain_db.clamp(-12.0, 12.0) / 20.0));
+    }
+    // Smooth the gain so the leveler itself does not flutter.
+    let smooth_gain = 1.0 - (-1.0 / (0.015 * rate)).exp();
+    let mut gain = 1.0;
+    for (sample, target) in samples.iter_mut().zip(gains) {
+        gain += smooth_gain * (target - gain);
+        *sample = (f64::from(*sample) * gain) as f32;
+    }
+}
 
 fn render_voiced(
     plan: &Plan,
@@ -630,6 +665,7 @@ fn render_voiced(
     let glide_follow = follow(if singing { 0.008 } else { WAH_GLIDE_SECONDS });
     let gesture_follow = [follow(0.009), follow(0.012), follow(0.016)];
     let nasal_follow = follow(0.018);
+    let nasal_zero_follow = follow(WAH_NASAL_SECONDS);
     let pitch_follow = follow(0.015);
     let effort_follow = follow(0.028);
     let expressive = performance.is_some();
@@ -1240,7 +1276,11 @@ fn render_voiced(
                     0.8 * progress,
                 );
             }
-            zero_hz += nasal_follow * (zero_target - zero_hz);
+            zero_hz += if singing {
+                nasal_follow
+            } else {
+                nasal_zero_follow
+            } * (zero_target - zero_hz);
             let mut tract_out = nasal_zero.next(excitation, zero_hz, 100.0, rate);
             tract_out = nasal_pole.next(tract_out, NASAL_POLE, 100.0, rate);
             for (band, filter) in tract.iter_mut().enumerate() {
@@ -1331,6 +1371,9 @@ fn render_voiced(
             }
             *sample = value as f32;
         }
+    }
+    if WAH_LEVELER && !singing {
+        level(&mut samples, rate);
     }
     finish(&mut samples, voice.gain, expressive, shout);
     Ok(samples)
