@@ -550,7 +550,10 @@ struct Anticipation {
 impl Anticipation {
     fn into_phone(duration: f64, next: &Phone, profile: Profile) -> Option<Self> {
         let (seconds, mix): (f64, [f64; 3]) = match next.symbol.as_str() {
-            "R" => (0.055, [0.32, 0.44, 0.72]),
+            "R" => (
+                0.055,
+                [0.32 * WAH_R_COLOR, 0.44 * WAH_R_COLOR, 0.72 * WAH_R_COLOR],
+            ),
             "W" => (0.045, [0.32, 0.65, 0.22]),
             "Y" => (0.04, [0.35, 0.60, 0.25]),
             "L" | "EL" => (0.045, [0.25, 0.45, 0.20]),
@@ -603,6 +606,18 @@ const WAH_GLIDE_SECONDS: f64 = 0.008;
 const WAH_PITCH_DEPTH: f64 = 1.0;
 const WAH_NASAL_SECONDS: f64 = 0.018;
 const WAH_LEVELER: bool = false;
+/// Release a nasal by closing the velum (fading the nasal branch out) rather
+/// than sweeping its anti-resonance down through the vowel.
+const WAH_NASAL_CROSSFADE: bool = false;
+/// How far a syllable-initial nasal's F2 and F3 sit toward the following vowel.
+const WAH_NASAL_COARTIC: f64 = 0.0;
+/// Scale on how strongly a vowel takes on R colouring before R.
+const WAH_R_COLOR: f64 = 1.0;
+/// How far an R after a vowel keeps that vowel's F1 and F2. R colouring
+/// still comes from the lowered F3.
+const WAH_SOFT_R: f64 = 0.0;
+/// Scale on nasal murmur loudness relative to the vowels beside it.
+const WAH_NASAL_VOICE: f64 = 1.0;
 
 /// Even out syllable-to-syllable loudness: a 3:1 leveler on a 40 ms
 /// envelope that leaves near-silence alone.
@@ -714,6 +729,11 @@ fn render_voiced(
     let mut nasal_zero = Zero::default();
     let mut formants = [0.0; 3];
     let mut zero_hz = NASAL_POLE;
+    let mut velum_zero = Zero::default();
+    let mut velum_pole = Pole::default();
+    let mut velum_hz = 1600.0;
+    let mut velum_open = 0.0;
+    let velum_follow = follow(0.008);
     let mut breath = 0.0;
     let mut breath_low = 0.0;
     let mut aspirate_low = 0.0;
@@ -828,6 +848,31 @@ fn render_voiced(
         } else {
             [formant_follow; 3]
         };
+        if WAH_NASAL_COARTIC > 0.0
+            && !singing
+            && shape.nasal > 0.0
+            && let Some(vowel) = next.filter(|p| p.vowel)
+        {
+            for band in 1..3 {
+                let hz = lerp(shape.first[band], vowel.first[band], WAH_NASAL_COARTIC);
+                shape.first[band] = hz;
+                shape.last[band] = hz;
+            }
+        }
+        if WAH_SOFT_R > 0.0
+            && !singing
+            && phone.symbol == "R"
+            && let Some(vowel) = previous.filter(|p| p.vowel)
+        {
+            for band in 0..2 {
+                let hz = lerp(shape.first[band], vowel.last[band], WAH_SOFT_R);
+                shape.first[band] = hz;
+                shape.last[band] = hz;
+            }
+        }
+        if WAH_NASAL_VOICE != 1.0 && !singing && shape.nasal > 0.0 {
+            shape.voice = (shape.voice * WAH_NASAL_VOICE).min(1.0);
+        }
         if let Some(vowel) = w_vowel {
             // Release lip rounding during W itself, into the vowel it leads to.
             for (band, mix) in [0.62, 0.90, 0.70].into_iter().enumerate() {
@@ -880,6 +925,9 @@ fn render_voiced(
             tract = [Pole::default(); 6];
             nasal_pole = Pole::default();
             nasal_zero = Zero::default();
+            velum_zero = Zero::default();
+            velum_pole = Pole::default();
+            velum_open = f64::from(shape.nasal > 0.0);
             formants = shape.first.map(|hz| hz * voice.formant_scale);
             zero_hz = if shape.nasal > 0.0 {
                 shape.nasal
@@ -1281,8 +1329,33 @@ fn render_voiced(
             } else {
                 nasal_zero_follow
             } * (zero_target - zero_hz);
-            let mut tract_out = nasal_zero.next(excitation, zero_hz, 100.0, rate);
-            tract_out = nasal_pole.next(tract_out, NASAL_POLE, 100.0, rate);
+            let mut tract_out = if WAH_NASAL_CROSSFADE && !singing {
+                // The anti-resonance stays where the last nasal put it; the
+                // velum fades the nasal branch in and out around it.
+                let mut open_target = f64::from(shape.nasal > 0.0);
+                if shape.nasal > 0.0 {
+                    velum_hz = shape.nasal * voice.formant_scale;
+                }
+                if let Some(nasal) = carried_nasal {
+                    open_target = lerp(open_target, 1.0, nasal_carry);
+                    velum_hz = nasal.nasal * voice.formant_scale;
+                }
+                if let Some(shift) = &anticipation
+                    && shift.nasal > 0.0
+                {
+                    open_target = lerp(open_target, 1.0, 0.8 * progress);
+                    if progress > 0.0 {
+                        velum_hz = shift.nasal * voice.formant_scale;
+                    }
+                }
+                velum_open += velum_follow * (open_target - velum_open);
+                let branch = velum_zero.next(excitation, velum_hz, 100.0, rate);
+                let branch = velum_pole.next(branch, NASAL_POLE, 100.0, rate);
+                lerp(excitation, branch, velum_open)
+            } else {
+                let out = nasal_zero.next(excitation, zero_hz, 100.0, rate);
+                nasal_pole.next(out, NASAL_POLE, 100.0, rate)
+            };
             for (band, filter) in tract.iter_mut().enumerate() {
                 let (hz, width) = match band {
                     0..3 => (
