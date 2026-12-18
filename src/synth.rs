@@ -596,6 +596,11 @@ impl ReleaseAspiration {
     }
 }
 
+/// Experiment: level of the nasal murmur's upper resonances, which keep M and
+/// N from sounding like a B or D voice bar, and the velum's time constant.
+const NASAL_PRESENCE: f64 = 0.0;
+const VELUM_SECONDS: f64 = 0.008;
+
 /// How quickly dialogue formants move between phones. A slower glide was
 /// picked over the original 12 ms snap, which sounded choppy.
 const DIALOGUE_FORMANT_SECONDS: f64 = 0.030;
@@ -684,7 +689,8 @@ fn render_voiced(
     let mut velum_pole = Pole::default();
     let mut velum_hz = 1600.0;
     let mut velum_open = 0.0;
-    let velum_follow = follow(0.008);
+    let velum_follow = follow(VELUM_SECONDS);
+    let mut nasal_presence = [Resonator::default(), Resonator::default()];
     let mut breath = 0.0;
     let mut breath_low = 0.0;
     let mut aspirate_low = 0.0;
@@ -1284,6 +1290,26 @@ fn render_voiced(
                     _ => (upper[band - 3].0 * voice.formant_scale, upper[band - 3].1),
                 };
                 tract_out = filter.next(tract_out, hz, width, rate);
+            }
+            if NASAL_PRESENCE > 0.0 && !singing {
+                // Nasal murmur rings in the nasal cavity above its low hum.
+                let [low, high] = if velum_hz < 1200.0 * voice.formant_scale {
+                    [1050.0, 2200.0]
+                } else if velum_hz < 2400.0 * voice.formant_scale {
+                    [1400.0, 2500.0]
+                } else {
+                    [1900.0, 2800.0]
+                };
+                let ring =
+                    nasal_presence[0].next(excitation, low * voice.formant_scale, 160.0, rate)
+                        + 0.6
+                            * nasal_presence[1].next(
+                                excitation,
+                                high * voice.formant_scale,
+                                260.0,
+                                rate,
+                            );
+                tract_out += NASAL_PRESENCE * velum_open * ring;
             }
 
             let mut noise = 0.0;
