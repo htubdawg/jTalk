@@ -27,6 +27,14 @@ carrier in a Mandarin-like mode, where a short-lag English D or G is written
 as T or K, so a few voiced-stop misses are expected even when the stop
 sounds right.
 
+Calibration so far: for the consonant level, the listener's choices agreed
+with the scores. For the stop consonant experiment they did not. The
+recognizer identified 8 more consonants, but the listener preferred the
+previous build on five of ten lines, including both ordinary sentences.
+Identification measures whether a consonant can be told apart, not whether
+it sounds natural. Treat a gain in identification as a reason to listen,
+and treat a DNSMOS drop on whole sentences as a warning.
+
 ## Run it
 
 Install the Python packages once (CPU only; about 4 GB with PyTorch and

@@ -631,9 +631,6 @@ fn render_voiced(
     let clean_dialogue = clean && !singing;
     let whisper = delivery == SpeechDelivery::Whisper;
     let shout = delivery == SpeechDelivery::Shout;
-    // Place-dependent stop bursts, voice onset and velar transitions apply to
-    // voiced dialogue. Singing and whisper keep their own stop treatment.
-    let spoken_stops = !singing && !whisper;
     // Dialogue turbulence sits at -6 dB. A blind A/B preferred it to the
     // earlier -18 dB, and speech recognition scored fewer word errors.
     let consonant_gain = if singing {
@@ -644,7 +641,7 @@ fn render_voiced(
         0.501_187_233_627_272_2
     };
     let mut word_ends = Vec::new();
-    if clean_dialogue || spoken_stops {
+    if clean_dialogue {
         word_ends.extend(
             plan.cues
                 .iter()
@@ -770,27 +767,6 @@ fn render_voiced(
         let frontness = ((vowel_profile.last[1] - 850.0) / 1500.0).clamp(0.0, 1.0);
         Some(lerp(1700.0, 2700.0, frontness))
     };
-    // In dialogue, a vowel before K or G ends with F2 and F3 drawing
-    // together as the back of the tongue rises: the velar pinch.
-    let velar_pinch = |index: usize| {
-        if !spoken_stops {
-            return None;
-        }
-        let vowel = plan.phones.get(index)?;
-        let stop = plan.phones.get(index + 1)?;
-        let vowel_profile = profile(&vowel.symbol);
-        // Back vowels already sit near the velar closure.
-        if !vowel_profile.vowel
-            || vowel_profile.last[1] < 1300.0
-            || !matches!(stop.symbol.as_str(), "K" | "G")
-            || !contiguous(vowel, stop)
-        {
-            return None;
-        }
-        // The closure is further back, and the pinch lower, after back vowels.
-        let frontness = ((vowel_profile.last[1] - 850.0) / 1500.0).clamp(0.0, 1.0);
-        Some(lerp(1300.0, 2700.0, frontness))
-    };
     let mut release_aspiration = None;
     for (index, phone) in plan.phones.iter().enumerate() {
         let prior_phone = index
@@ -893,23 +869,21 @@ fn render_voiced(
         let connected = options.articulation == SpeechArticulation::Connected;
         let following = next_phone.zip(next);
         let coda_k = coda_k_center(index);
-        let anticipation =
-            if let Some(center) = coda_k_center(index + 1).or_else(|| velar_pinch(index)) {
-                // F2 and F3 approach each other as the tongue closes for K.
-                Some(Anticipation {
-                    seconds: 0.038_f64.min(duration * 0.40),
-                    formants: [shape.last[0], center - 140.0, center + 140.0],
-                    mix: [0.0, 0.55, 0.55],
-                    nasal: 0.0,
-                })
-            } else if connected && shape.vowel {
-                following
-                    .and_then(|(phone, profile)| Anticipation::into_phone(duration, phone, profile))
-            } else {
-                None
-            };
-        // Velar bursts take their centre from the following vowel in all dialogue.
-        if (connected || spoken_stops)
+        let anticipation = if let Some(center) = coda_k_center(index + 1) {
+            // F2 and F3 approach each other as the tongue closes for K.
+            Some(Anticipation {
+                seconds: 0.038_f64.min(duration * 0.40),
+                formants: [shape.last[0], center - 140.0, center + 140.0],
+                mix: [0.0, 0.55, 0.55],
+                nasal: 0.0,
+            })
+        } else if connected && shape.vowel {
+            following
+                .and_then(|(phone, profile)| Anticipation::into_phone(duration, phone, profile))
+        } else {
+            None
+        };
+        if connected
             && matches!(phone.symbol.as_str(), "K" | "G")
             && let Some((following_phone, following_profile)) = following
             && (following_profile.vowel || following_phone.symbol == "W")
@@ -922,11 +896,6 @@ fn render_voiced(
         if let Some(center) = coda_k {
             shape.band = center;
             shape.noise_width *= 0.72;
-        }
-        // Alveolar bursts are diffuse and weighted toward high frequencies.
-        if spoken_stops && matches!(phone.symbol.as_str(), "T" | "D") {
-            shape.band = if phone.symbol == "T" { 4300.0 } else { 4000.0 };
-            shape.noise_width = 2600.0;
         }
         let noise_center = shape.band * voice.formant_scale;
         let mut turbulence_lowpass = (clean_dialogue && shape.noise > 0.0).then(|| {
@@ -951,9 +920,6 @@ fn render_voiced(
                     "TH" => 0.58,
                     "DH" => 0.72,
                     "ZH" if clean_dialogue => 0.86,
-                    // Stronger lingual release bursts. Labial bursts stay weak.
-                    "T" | "K" if spoken_stops => 1.6,
-                    "D" | "G" if spoken_stops => 1.4,
                     _ => 1.0,
                 }
         };
@@ -964,17 +930,7 @@ fn render_voiced(
         let secondary_center = noise_center * if sibilant { 0.76 } else { 0.60 };
         let start = (phone.start * rate).round() as usize;
         let end = ((phone.end * rate).round() as usize).min(frames);
-        // Dialogue uses English long-lag voice onset times, which grow from the
-        // lips to the back of the tongue. Below about 25 ms a voiceless stop
-        // is heard as voiced.
-        let onset_limit: f64 = if spoken_stops {
-            match prior_phone.map(|phone| phone.symbol.as_str()) {
-                Some("P") => 0.055,
-                Some("T") => 0.065,
-                Some("K") => 0.075,
-                _ => 0.060,
-            }
-        } else if expressive {
+        let onset_limit: f64 = if expressive {
             match prior_phone.map(|phone| phone.symbol.as_str()) {
                 Some("P") => 0.022,
                 Some("T") => 0.033,
@@ -992,17 +948,8 @@ fn render_voiced(
             (1.0, 1.0)
         };
         let voice_onset_time = onset_limit.min(duration * 0.4) * onset_fraction;
-        // Release bursts lengthen from the lips to the back of the tongue.
         let stop_release_limit: f64 = if bilabial_stop {
             0.008
-        } else if spoken_stops {
-            match &*phone.symbol {
-                "P" => 0.008,
-                "T" => 0.014,
-                "D" => 0.011,
-                "K" => 0.022,
-                _ => 0.017,
-            }
         } else if expressive {
             match &*phone.symbol {
                 "P" => 0.008,
@@ -1195,17 +1142,8 @@ fn render_voiced(
                     + (1.0 - release) * (release_floor - shape.voice);
             }
             let mut aspiration = shape.aspiration * attack * release;
-            // While the glottis is open after a voiceless release, F1 is
-            // heavily damped. This cutback is a primary cue for voicelessness.
-            let mut cutback = 0.0;
             if aspirated {
-                // A word-final stop keeps its short release into the next word.
-                let long_lag = spoken_stops && !after_word_final_stop;
-                let delay = if long_lag {
-                    // Hold voicing off for most of the interval, then let it
-                    // start quickly rather than creep in from the release.
-                    0.70 * voice_onset_time
-                } else if expressive {
+                let delay = if expressive {
                     0.55 * voice_onset_time
                 } else {
                     0.0
@@ -1213,9 +1151,6 @@ fn render_voiced(
                 let onset = smooth((elapsed - delay) / (voice_onset_time - delay));
                 aspiration += aspiration_gain * (1.0 - onset);
                 voicing *= onset;
-                if long_lag {
-                    cutback = 1.0 - onset;
-                }
             }
             if let Some(gesture) = release_aspiration_for_phone {
                 aspiration = gesture.level(time);
@@ -1300,9 +1235,7 @@ fn render_voiced(
                 let (hz, width) = match band {
                     0..3 => (
                         formants[band],
-                        bandwidth(band, formants[band])
-                            + if whisper { 45.0 } else { 0.0 }
-                            + if band == 0 { 320.0 * cutback } else { 0.0 },
+                        bandwidth(band, formants[band]) + if whisper { 45.0 } else { 0.0 },
                     ),
                     _ => (upper[band - 3].0 * voice.formant_scale, upper[band - 3].1),
                 };

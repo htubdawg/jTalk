@@ -248,14 +248,17 @@ noise. A blind A/B of −18 dB and −6 dB on ten lines preferred −6 dB on six
 small differences overall. Dialogue turbulence is now −6 dB. Whisper
 delivery and singing keep their own levels.
 
-## Stop consonants (December 2026)
+## Stop consonant experiment, reverted (December 2026)
+
+This change was built, scored and then reverted after listening. It is kept
+here as a record of what the scores showed and what the listener preferred.
 
 A phoneme recognizer identified 47 of 62 consonants in the minimal-pair and
 stop cases on the previous build. K after a vowel was heard as T, initial P
 and T were often heard as voiced, and T was sometimes heard as K. In
 “Now say tie again,” voicing crept in within about 15 ms of the T release,
-which listeners hear as a voiced stop. These changes apply to voiced dialogue.
-Singing and whisper keep their earlier stop treatment.
+which listeners hear as a voiced stop. The experiment changed voiced
+dialogue only. Singing and whisper kept their stop treatment.
 
 - **Voice onset time** follows place: 55 ms after P, 65 ms after T, 75 ms
   after K. Voicing stays off for 70% of the interval and then starts
@@ -278,3 +281,12 @@ D and G a closed-mouth voice bar was tried and rejected: it lowered DNSMOS
 by up to 0.35 on ordinary sentences. The remaining voiced-stop misses
 (die, dot, goat, got, guy) are partly a property of the multilingual
 recognizer, described in the [scoring notes](scoring.md).
+
+A blind A/B on ten lines preferred the previous build on five (pack, cot,
+coat and two sentences), the experiment on two (tack and “Where did you
+find the map?” with every dialogue layer) and heard no difference on three.
+Better forced-choice identification did not make the stops sound better,
+and the sentences were preferred without the change. DNSMOS also fell on
+one of those sentences. The renderer is back to the earlier stop treatment.
+Next attempts should change one cue at a time and check whole sentences
+by ear, not only minimal pairs.

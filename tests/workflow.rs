@@ -612,9 +612,8 @@ fn connected_velar_release_is_brighter_before_a_front_vowel() {
         let audio =
             render_with_articulation(plan, Voice::robot(), rate, SpeechArticulation::Connected)
                 .unwrap();
-        // Dialogue velar bursts last 22 ms, from 58 ms to the release at 80 ms.
-        assert!(audio.samples[..2784].iter().all(|sample| *sample == 0.0));
-        let burst = &audio.samples[2784..3840];
+        assert!(audio.samples[..3264].iter().all(|sample| *sample == 0.0));
+        let burst = &audio.samples[3264..3840];
         let movement: f32 = burst
             .windows(2)
             .map(|pair| (pair[1] - pair[0]).powi(2))
@@ -884,18 +883,16 @@ fn quiet_dialogue_keeps_the_s_and_t_release_in_stay() {
         };
         let vowel = rms(0.165, 0.225);
         let s_middle = rms(0.028, 0.047);
-        // Dialogue T bursts last 14 ms before the release at 135 ms.
-        let t_release = rms(0.121, 0.135);
+        let t_release = rms(0.123, 0.135);
         // Dialogue turbulence sits at -6 dB, four times the earlier -18 dB.
         assert!(
             (0.04..0.16).contains(&(s_middle / vowel)),
             "{rate} Hz: S center {s_middle}, vowel {vowel}"
         );
         assert!(rms(0.054, 0.070) < 0.65 * s_middle);
-        assert_eq!(rms(0.075, 0.121), 0.0, "{rate} Hz: T closure");
+        assert_eq!(rms(0.075, 0.123), 0.0, "{rate} Hz: T closure");
         assert!(
-            // Place-dependent bursts put the T release about 12 dB under the vowel.
-            (0.04..0.40).contains(&(t_release / vowel)),
+            (0.01..0.08).contains(&(t_release / vowel)),
             "{rate} Hz: T {t_release}, vowel {vowel}"
         );
     }
@@ -1401,35 +1398,4 @@ fn clean_speech_limits_aspiration_across_a_word_boundary() {
         aperiodic(&inside.samples),
         aperiodic(&across.samples)
     );
-}
-
-#[test]
-fn voiceless_stops_delay_voicing_in_dialogue() {
-    let rate = 16_000;
-    let plan = |stop: &str| Plan {
-        phones: [(stop, 0.0, 0.08), ("AA", 0.08, 0.30)]
-            .into_iter()
-            .map(|(symbol, start, end)| Phone {
-                symbol: symbol.to_owned(),
-                start,
-                end,
-            })
-            .collect(),
-        duration: 0.30,
-        ..Plan::default()
-    };
-    let onset_share = |stop: &str| {
-        let audio = render(&plan(stop), Voice::robot(), rate).unwrap();
-        let rms = |start: f64, end: f64| {
-            let samples = &audio.samples
-                [(start * f64::from(rate)) as usize..(end * f64::from(rate)) as usize];
-            (samples.iter().map(|sample| sample * sample).sum::<f32>() / samples.len() as f32)
-                .sqrt()
-        };
-        rms(0.085, 0.115) / rms(0.20, 0.23)
-    };
-    // After T, the first 30 ms of the vowel is mostly aspiration with F1
-    // damped. After D, voicing is already near full strength.
-    assert!(onset_share("T") < 0.25, "T {}", onset_share("T"));
-    assert!(onset_share("D") > 0.5, "D {}", onset_share("D"));
 }
