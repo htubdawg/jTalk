@@ -596,6 +596,98 @@ impl ReleaseAspiration {
     }
 }
 
+/// One cycle of the Liljencrants-Fant glottal flow derivative, shaped by
+/// Fant's Rd parameter: about 0.3 for a pressed voice, 1 for modal and 2.7
+/// for a breathy one. Time is in fractions of the pitch period.
+#[derive(Clone, Copy)]
+struct LfPulse {
+    tp: f64,
+    te: f64,
+    ta: f64,
+    epsilon: f64,
+    alpha: f64,
+    ee: f64,
+    /// Scales the derivative so that the flow peaks at 1.
+    scale: f64,
+}
+
+impl LfPulse {
+    fn new(rd: f64) -> Self {
+        let rd = rd.clamp(0.3, 2.7);
+        // Fant (1995): Rd predicts the timing ratios of the pulse.
+        let ra = (-1.0 + 4.8 * rd) / 100.0;
+        let rk = (22.4 + 11.8 * rd) / 100.0;
+        let rg = 0.25 * rk / (0.11 * rd / (0.5 + 1.2 * rk) - ra);
+        let tp = 1.0 / (2.0 * rg);
+        let te = (tp * (1.0 + rk)).min(0.98);
+        let ta = ra.max(1e-4).min(1.0 - te);
+        let tc = 1.0 - te;
+        // The return phase decays at epsilon, with epsilon * ta = 1 - e^(-epsilon * tc).
+        let mut epsilon = 1.0 / ta;
+        for _ in 0..60 {
+            epsilon = (1.0 - (-epsilon * tc).exp()) / ta;
+        }
+        let omega = PI / tp;
+        // Choose the growth rate alpha so that the flow returns to zero.
+        let net_area = |alpha: f64| {
+            let open = ((alpha * te).exp()
+                * (alpha * (omega * te).sin() - omega * (omega * te).cos())
+                + omega)
+                / (alpha * alpha + omega * omega);
+            let ee = -(alpha * te).exp() * (omega * te).sin();
+            let decay = (-epsilon * tc).exp();
+            let ret = -(ee / (epsilon * ta)) * ((1.0 - decay) / epsilon - tc * decay);
+            open + ret
+        };
+        let (mut low, mut high) = (-20.0, 200.0);
+        for _ in 0..100 {
+            let mid = 0.5 * (low + high);
+            // The net area falls as alpha grows.
+            if net_area(mid) > 0.0 {
+                low = mid;
+            } else {
+                high = mid;
+            }
+        }
+        let alpha = 0.5 * (low + high);
+        let ee = -(alpha * te).exp() * (omega * te).sin();
+        let mut pulse = Self {
+            tp,
+            te,
+            ta,
+            epsilon,
+            alpha,
+            ee,
+            scale: 1.0,
+        };
+        let steps = 4000;
+        let (mut flow, mut peak) = (0.0_f64, 0.0_f64);
+        for step in 0..steps {
+            flow += pulse.derivative((f64::from(step) + 0.5) / f64::from(steps)) / f64::from(steps);
+            peak = peak.max(flow);
+        }
+        pulse.scale = 1.0 / peak.max(1e-9);
+        pulse
+    }
+
+    /// The flow derivative at a point in the cycle, in flow per period.
+    fn derivative(&self, t: f64) -> f64 {
+        self.scale
+            * if t < self.te {
+                (self.alpha * t).exp() * (PI * t / self.tp).sin()
+            } else {
+                -(self.ee / (self.epsilon * self.ta))
+                    * ((-self.epsilon * (t - self.te)).exp()
+                        - (-self.epsilon * (1.0 - self.te)).exp())
+            }
+    }
+}
+
+// The LF source is off until a listening choice selects its settings.
+const LF_SOURCE: bool = false;
+const LF_BASE_RD: f64 = 1.1;
+const LF_PITCH_TENSION: f64 = 0.0;
+
 fn render_voiced(
     plan: &Plan,
     voice: Voice,
@@ -683,6 +775,21 @@ fn render_voiced(
     // Glottal source state.
     let mut phase = 0.0;
     let mut previous_flow = 0.0;
+    // Normal dialogue uses the LF pulse. Shout, whisper and singing keep the
+    // earlier pulse shapes.
+    let lf_source = LF_SOURCE && !singing && !shout && !whisper;
+    let lf_rd = |hz: f64| {
+        // A higher pitch than the speaking pitch tightens the voice.
+        let tension = LF_PITCH_TENSION * (hz / voice.speech_hz).max(0.25).log2();
+        LF_BASE_RD + 0.8 * voice.breath - tension
+    };
+    let mut lf_cache: Vec<Option<LfPulse>> = vec![None; 271];
+    let mut lf_pulse_for = |rd: f64| {
+        let key = (rd.clamp(0.3, 2.7) * 100.0).round() as usize;
+        *lf_cache[key].get_or_insert_with(|| LfPulse::new(key as f64 / 100.0))
+    };
+    let mut lf_pulse = lf_pulse_for(lf_rd(voice.speech_hz));
+    let mut lf_flow = 0.0;
     let mut period_jitter = 0.0;
     let mut shimmer = 1.0;
     let mut wander = 0.0;
@@ -1074,6 +1181,10 @@ fn render_voiced(
                 phase += hz / rate;
                 if phase >= 1.0 {
                     phase -= 1.0;
+                    if lf_source {
+                        lf_pulse = lf_pulse_for(lf_rd(hz));
+                        lf_flow = 0.0;
+                    }
                     period_jitter = voice.jitter_cents * random();
                     shimmer = 1.0 + 0.04 * roughness * random();
                     wander = 0.97 * wander + 0.3 * random();
@@ -1098,7 +1209,13 @@ fn render_voiced(
                 } else {
                     0.0
                 };
-                let slope = (flow - previous_flow) * rate / hz * shimmer;
+                let (flow, slope) = if lf_source {
+                    let slope = lf_pulse.derivative(phase);
+                    lf_flow = (lf_flow + slope * hz / rate).max(0.0);
+                    (lf_flow, slope * shimmer)
+                } else {
+                    (flow, (flow - previous_flow) * rate / hz * shimmer)
+                };
                 previous_flow = flow;
                 // A high shelf lifts the source above about 1 kHz for presence.
                 source_low += presence_follow * (slope - source_low);

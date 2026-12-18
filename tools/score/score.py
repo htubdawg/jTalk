@@ -90,7 +90,11 @@ def build(rev: str | None, key: str) -> Path:
     if binary.exists():
         return binary
     binary.parent.mkdir(parents=True, exist_ok=True)
-    env = dict(os.environ, CARGO_TARGET_DIR=str(WORK / "cargo"))
+    # Cargo tracks changes by file time within one source tree. A build from
+    # another checkout must not share its output folder, or Cargo can reuse
+    # a binary built from different source.
+    target = WORK / "cargo" / ("tree" if rev is None else key)
+    env = dict(os.environ, CARGO_TARGET_DIR=str(target))
     if rev is None:
         source = ROOT
     else:
@@ -105,7 +109,7 @@ def build(rev: str | None, key: str) -> Path:
         env=env,
         check=True,
     )
-    shutil.copy2(WORK / "cargo" / "release" / "jtalk", binary)
+    shutil.copy2(target / "release" / "jtalk", binary)
     if rev is not None:
         git("worktree", "remove", "--force", str(source))
     return binary
