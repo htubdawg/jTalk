@@ -596,6 +596,51 @@ impl ReleaseAspiration {
     }
 }
 
+// Flow and static experiments, off until a listening choice selects them.
+const SMOOTH_FLOW: bool = false;
+const SOFT_STATIC: bool = false;
+const SMOOTH_CONSONANT_GAIN: f64 = if SOFT_STATIC {
+    0.251_188_643_150_958
+} else {
+    0.501_187_233_627_272_2
+};
+
+/// A small, quiet room: four damped delay lines with Householder feedback.
+/// It softens the edges of stop closures and pauses so that they do not drop
+/// to digital silence between sounds.
+fn add_room(samples: &mut [f32], rate: f64) {
+    const DELAYS_MS: [f64; 4] = [23.3, 29.1, 35.9, 41.7];
+    const DECAY_SECONDS: f64 = 0.35;
+    const WET: f64 = 0.16;
+    let mut lines: Vec<Vec<f64>> = DELAYS_MS
+        .iter()
+        .map(|ms| vec![0.0; ((ms / 1000.0 * rate).round() as usize).max(1)])
+        .collect();
+    let gains: Vec<f64> = DELAYS_MS
+        .iter()
+        .map(|ms| 10_f64.powf(-3.0 * ms / 1000.0 / DECAY_SECONDS))
+        .collect();
+    let damping = 1.0 - (-TAU * 4000.0 / rate).exp();
+    let mut low = [0.0; 4];
+    let mut position = [0_usize; 4];
+    for sample in samples.iter_mut() {
+        let mut taps = [0.0; 4];
+        for line in 0..4 {
+            let tap = lines[line][position[line]];
+            low[line] += damping * (tap - low[line]);
+            taps[line] = low[line] * gains[line];
+        }
+        let mean = taps.iter().sum::<f64>() * 0.5;
+        let dry = f64::from(*sample);
+        for line in 0..4 {
+            let length = lines[line].len();
+            lines[line][position[line]] = dry + taps[line] - mean;
+            position[line] = (position[line] + 1) % length;
+        }
+        *sample = (dry + WET * taps.iter().sum::<f64>() * 0.5) as f32;
+    }
+}
+
 fn render_voiced(
     plan: &Plan,
     voice: Voice,
@@ -638,7 +683,7 @@ fn render_voiced(
     } else if whisper {
         0.084
     } else {
-        0.501_187_233_627_272_2
+        SMOOTH_CONSONANT_GAIN
     };
     let mut word_ends = Vec::new();
     if clean_dialogue {
@@ -865,7 +910,12 @@ fn render_voiced(
         let mut secondary_turbulence = Resonator::default();
         let mut frication_low = 0.0;
         let duration = phone.end - phone.start;
-        let oral_close_time = 0.006_f64.min(duration * 0.25);
+        let oral_close_time = if SMOOTH_FLOW && !singing {
+            // A gentler fade into the closure avoids an abrupt cut.
+            0.018_f64.min(duration * 0.30)
+        } else {
+            0.006_f64.min(duration * 0.25)
+        };
         let connected = options.articulation == SpeechArticulation::Connected;
         let following = next_phone.zip(next);
         let coda_k = coda_k_center(index);
@@ -1289,7 +1339,8 @@ fn render_voiced(
                     for section in sections {
                         shaped = section.next(shaped);
                     }
-                } else if clean {
+                } else if clean || (SOFT_STATIC && !singing) {
+                    // Round off the harsh top of the frication noise.
                     frication_low += frication_follow * (shaped - frication_low);
                     shaped = 0.28 * shaped + 0.72 * frication_low;
                 }
@@ -1318,6 +1369,9 @@ fn render_voiced(
             }
             *sample = value as f32;
         }
+    }
+    if SMOOTH_FLOW && !singing {
+        add_room(&mut samples, rate);
     }
     finish(&mut samples, voice.gain, expressive, shout);
     Ok(samples)
