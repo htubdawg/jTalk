@@ -85,5 +85,6 @@ defined in [`tools/score/cases.toml`](../tools/score/cases.toml).
 | Formant glide, one sentence melody, both vs current | Pick one of four | Current or glide; 30 ms glide made the dialogue default |
 | Glide 12, 30, 45, 65 ms | Pick one of four | 12 or 30 ms; 30 ms kept |
 | Nasal murmur ring, more ring, more ring with crisp velum vs current | Pick one of four | Current or light ring; light ring made the dialogue default (Whisper now hears "on Monday") |
+| Hat pitch, reduced small words, both vs current | Pick one of four | None preferred, dropped |
 
 `tools/score/choices.py` makes the pick-one pages used in the last rounds.

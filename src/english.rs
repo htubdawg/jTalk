@@ -356,13 +356,6 @@ impl Default for SpeechPlanOptions {
     }
 }
 
-/// Experiment: reduce the vowel of short unaccented words to a quick schwa.
-const REDUCE_FUNCTION_WORDS: bool = false;
-const REDUCIBLE_WORDS: &[&str] = &[
-    "a", "an", "and", "as", "at", "but", "can", "for", "from", "of", "or", "than", "that", "the",
-    "them", "to", "was", "were", "your",
-];
-
 /// Schedule the phones and word cues, then plan pitch over the resulting timing.
 fn add_phrase(
     plan: &mut Plan,
@@ -383,29 +376,6 @@ fn add_phrase(
             1.0
         };
         let final_word = i + 1 == phrase.len();
-        let reduce = REDUCE_FUNCTION_WORDS
-            && function
-            && !final_word
-            && REDUCIBLE_WORDS.contains(&word.to_ascii_lowercase().as_str());
-        let reduced: Vec<Sound>;
-        let sounds: &Vec<Sound> = if reduce {
-            reduced = sounds
-                .iter()
-                .map(|&sound| {
-                    if sound.is_nucleus() {
-                        Sound {
-                            symbol: "AX",
-                            stress: 0,
-                        }
-                    } else {
-                        sound
-                    }
-                })
-                .collect();
-            &reduced
-        } else {
-            sounds
-        };
         let last_nucleus = sounds.iter().rposition(|sound| sound.is_nucleus());
         let mut cursor = start;
         for (j, &sound) in sounds.iter().enumerate() {
@@ -416,9 +386,6 @@ fn add_phrase(
                     std::cmp::Ordering::Greater => 1.2,
                     std::cmp::Ordering::Less => 1.0,
                 };
-            }
-            if reduce && sound.is_nucleus() {
-                factor *= 0.7;
             }
             let end = cursor + weight(sound) * factor / speed;
             if sound.is_nucleus() {
