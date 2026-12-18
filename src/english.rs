@@ -325,6 +325,11 @@ pub(crate) fn distribute(plan: &mut Plan, sounds: &[Sound], start: f64, end: f64
     }
 }
 
+/// Experiment: scale on consonant durations and on function words in
+/// dialogue, to tighten the gaps between syllables.
+pub(crate) const FLOW_CONSONANT_SCALE: f64 = 1.0;
+pub(crate) const FLOW_FUNCTION_SCALE: f64 = 0.85;
+
 /// Short words that are normally unaccented in running speech.
 const FUNCTION_WORDS: &[&str] = &[
     "a", "am", "an", "and", "are", "as", "at", "be", "been", "but", "by", "can", "could", "did",
@@ -379,7 +384,10 @@ fn add_phrase(
         let last_nucleus = sounds.iter().rposition(|sound| sound.is_nucleus());
         let mut cursor = start;
         for (j, &sound) in sounds.iter().enumerate() {
-            let mut factor = if function { 0.85 } else { 1.0 };
+            let mut factor = if function { FLOW_FUNCTION_SCALE } else { 1.0 };
+            if !sound.is_nucleus() {
+                factor *= FLOW_CONSONANT_SCALE;
+            }
             if final_word && let Some(last) = last_nucleus {
                 factor *= match j.cmp(&last) {
                     std::cmp::Ordering::Equal => 1.35,

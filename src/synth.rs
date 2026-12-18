@@ -596,6 +596,12 @@ impl ReleaseAspiration {
     }
 }
 
+/// Experiment: dialogue voicing ramps at phone edges, and the lowest voicing
+/// level of a voiced consonant relative to a vowel.
+const FLOW_ATTACK_SECONDS: f64 = 0.010;
+const FLOW_RELEASE_SECONDS: f64 = 0.014;
+const FLOW_VOICED_FLOOR: f64 = 0.0;
+
 fn render_voiced(
     plan: &Plan,
     voice: Voice,
@@ -1136,9 +1142,17 @@ fn render_voiced(
                 white
             };
 
-            let attack = smooth(elapsed / 0.010_f64.min(duration * 0.27));
-            let release = smooth(remaining / 0.014_f64.min(duration * 0.27));
+            let (attack_time, release_time) = if singing {
+                (0.010, 0.014)
+            } else {
+                (FLOW_ATTACK_SECONDS, FLOW_RELEASE_SECONDS)
+            };
+            let attack = smooth(elapsed / attack_time.min(duration * 0.27));
+            let release = smooth(remaining / release_time.min(duration * 0.27));
             let mut voicing = shape.voice;
+            if !singing && shape.voice > 0.0 && !shape.vowel {
+                voicing = voicing.max(FLOW_VOICED_FLOOR);
+            }
             if shape.voice > 0.0 {
                 // Share the same midpoint at neighbouring voiced boundaries.
                 let attack_floor = previous
