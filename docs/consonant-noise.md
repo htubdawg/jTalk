@@ -225,3 +225,25 @@ noise remains deliberately soft.
   for aspiration and frication. [eSpeak NG Klatt renderer](https://github.com/espeak-ng/espeak-ng/blob/master/src/libespeak-ng/klatt.c)
 - Dennis H. Klatt's original cascade/parallel synthesizer paper describes
   the architecture underlying these source and filter choices. [Klatt, 1980](https://doi.org/10.1121/1.383940)
+
+## Level sweep with automatic scoring (December 2026)
+
+The [scoring harness](scoring.md) rendered its 30-case test set with the
+dialogue turbulence level at −18 (previous), −14, −10, −6 and −2 dB.
+
+| Level | Minimal-pair words heard (of 14) | Word error rate | DNSMOS OVRL |
+| --- | ---: | ---: | ---: |
+| −18 dB | 3 | 0.253 | 2.56 |
+| −14 dB | 3 | 0.246 | 2.57 |
+| −10 dB | 4 | 0.216 | 2.58 |
+| −6 dB | 5 | 0.191 | 2.59 |
+| −2 dB | 5 | 0.152 | 2.61 |
+
+A higher level helped fricatives (sin, ship, fan) and sentence-level words
+(“Did you” stopped being heard as “Did he”). The predicted quality scores
+did not drop. Stops did not improve at any level. Tie, coat, goat and bat
+were still misheard, so they need burst and transition changes, not more
+noise. A blind A/B of −18 dB and −6 dB on ten lines preferred −6 dB on six,
+−18 dB on one, and heard no difference on three. The listener reported
+small differences overall. Dialogue turbulence is now −6 dB. Whisper
+delivery and singing keep their own levels.

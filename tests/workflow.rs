@@ -884,8 +884,9 @@ fn quiet_dialogue_keeps_the_s_and_t_release_in_stay() {
         let vowel = rms(0.165, 0.225);
         let s_middle = rms(0.028, 0.047);
         let t_release = rms(0.123, 0.135);
+        // Dialogue turbulence sits at -6 dB, four times the earlier -18 dB.
         assert!(
-            (0.01..0.04).contains(&(s_middle / vowel)),
+            (0.04..0.16).contains(&(s_middle / vowel)),
             "{rate} Hz: S center {s_middle}, vowel {vowel}"
         );
         assert!(rms(0.054, 0.070) < 0.65 * s_middle);

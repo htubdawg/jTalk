@@ -631,13 +631,14 @@ fn render_voiced(
     let clean_dialogue = clean && !singing;
     let whisper = delivery == SpeechDelivery::Whisper;
     let shout = delivery == SpeechDelivery::Shout;
-    // The preferred listening sample puts dialogue turbulence at -18 dB.
+    // Dialogue turbulence sits at -6 dB. A blind A/B preferred it to the
+    // earlier -18 dB, and speech recognition scored fewer word errors.
     let consonant_gain = if singing {
         1.0
     } else if whisper {
         0.084
     } else {
-        0.125_892_541_179_417
+        0.501_187_233_627_272_2
     };
     let mut word_ends = Vec::new();
     if clean_dialogue {
