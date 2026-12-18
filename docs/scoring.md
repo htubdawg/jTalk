@@ -25,6 +25,10 @@ python3 -m venv .venv-score
 .venv-score/bin/pip install -r tools/score/requirements.txt
 ```
 
+Cloud sessions on the jTalk environment have these preinstalled in
+`/opt/jtalk-score` by the environment's setup script; use
+`/opt/jtalk-score/bin/python` in place of `.venv-score/bin/python`.
+
 Compare a revision with the working tree, or two revisions:
 
 ```sh
