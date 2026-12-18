@@ -1,0 +1,177 @@
+# Fixed test set for tools/score/score.py.
+#
+# Each case renders once per build. `text` is spoken with `jtalk speak`;
+# `score` is sung with `jtalk sing` and its expected words come from the
+# lyrics. `flags` are passed to jtalk unchanged. `expect` overrides the
+# words the speech recognizer should hear (defaults to `text`).
+#
+# Group names let you score a subset: `score.py compare --group shout`.
+
+# --- Utterance types (from docs/synth-upgrade-verification.md) ---
+
+[[case]]
+id = "statement"
+group = "dialogue"
+text = "You found the map."
+
+[[case]]
+id = "yes-no"
+group = "dialogue"
+text = "Did you find the map?"
+
+[[case]]
+id = "wh"
+group = "dialogue"
+text = "Where did you find the map?"
+
+[[case]]
+id = "continuation"
+group = "dialogue"
+text = "When we get there, look for the red sign."
+
+[[case]]
+id = "list"
+group = "dialogue"
+text = "Red, green, and blue."
+
+[[case]]
+id = "reference"
+group = "dialogue"
+text = "Stay with me. Can you hear me?"
+
+[[case]]
+id = "long-line"
+group = "dialogue"
+text = "The bridge to the north is out, so we will have to cross the river before the storm comes in tonight."
+
+# --- The same lines with every opt-in dialogue layer enabled ---
+
+[[case]]
+id = "wh-full"
+group = "full"
+text = "Where did you find the map?"
+flags = ["--prosody", "preview", "--articulation", "connected", "--timing", "contextual", "--expressive"]
+
+[[case]]
+id = "continuation-full"
+group = "full"
+text = "When we get there, look for the red sign."
+flags = ["--prosody", "preview", "--articulation", "connected", "--timing", "contextual", "--expressive"]
+
+[[case]]
+id = "long-line-full"
+group = "full"
+text = "The bridge to the north is out, so we will have to cross the river before the storm comes in tonight."
+flags = ["--prosody", "preview", "--articulation", "connected", "--timing", "contextual", "--expressive"]
+
+# --- Deliveries ---
+
+[[case]]
+id = "shout"
+group = "shout"
+text = "Wait! Come back here!"
+flags = ["--delivery", "shout", "--expressive", "--articulation", "connected", "--oversample", "--breath", "0.73"]
+
+[[case]]
+id = "shout-plain"
+group = "shout"
+text = "Get down! They are coming!"
+flags = ["--delivery", "shout"]
+
+[[case]]
+id = "whisper"
+group = "whisper"
+text = "Stay quiet. They can hear us."
+flags = ["--delivery", "whisper"]
+
+[[case]]
+id = "robot"
+group = "robot"
+text = "Can you hear me?"
+flags = ["--preset", "robot"]
+
+# --- Consonant minimal pairs in a fixed carrier phrase ---
+
+[[case]]
+id = "pair-bad"
+group = "pairs"
+text = "Now say bad again."
+
+[[case]]
+id = "pair-bat"
+group = "pairs"
+text = "Now say bat again."
+
+[[case]]
+id = "pair-sip"
+group = "pairs"
+text = "Now say sip again."
+
+[[case]]
+id = "pair-ship"
+group = "pairs"
+text = "Now say ship again."
+
+[[case]]
+id = "pair-fan"
+group = "pairs"
+text = "Now say fan again."
+
+[[case]]
+id = "pair-van"
+group = "pairs"
+text = "Now say van again."
+
+[[case]]
+id = "pair-tie"
+group = "pairs"
+text = "Now say tie again."
+
+[[case]]
+id = "pair-die"
+group = "pairs"
+text = "Now say die again."
+
+[[case]]
+id = "pair-coat"
+group = "pairs"
+text = "Now say coat again."
+
+[[case]]
+id = "pair-goat"
+group = "pairs"
+text = "Now say goat again."
+
+[[case]]
+id = "pair-thin"
+group = "pairs"
+text = "Now say thin again."
+
+[[case]]
+id = "pair-sin"
+group = "pairs"
+text = "Now say sin again."
+
+[[case]]
+id = "pair-rock"
+group = "pairs"
+text = "Now say rock again."
+
+[[case]]
+id = "pair-lock"
+group = "pairs"
+text = "Now say lock again."
+
+# --- Singing ---
+
+[[case]]
+id = "sing-robot"
+group = "singing"
+score = "examples/stay-with-me.musicxml"
+flags = ["--preset", "robot"]
+
+[[case]]
+id = "sing-expressive"
+group = "singing"
+score = "examples/stay-with-me.musicxml"
+flags = ["--expressive"]

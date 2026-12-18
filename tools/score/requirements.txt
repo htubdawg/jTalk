@@ -1,0 +1,7 @@
+faster-whisper==1.2.1
+speechmos==0.0.1.1
+onnxruntime==1.32.0
+librosa==1.1.0
+pyloudnorm==0.1.1
+numpy
+soundfile
