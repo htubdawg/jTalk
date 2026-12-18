@@ -40,7 +40,8 @@ The report goes to `target/score/report/report.md`. Cases whose audio did
 not change are marked `same`. A change is marked `worse`, `better` or
 `mixed` when the error rate moves, or word probability, OVRL or SIG move by
 more than the thresholds at the top of the script. `listen.html` in the same
-folder is a blind A/B page with only the changed cases, matched at −23 LUFS.
+folder is a self-contained blind A/B page (audio embedded) with only the changed
+cases, matched at −23 LUFS. Use `--case` to keep it to a few lines.
 
 Builds and scores are cached under `target/score/`, so repeated comparisons
 against the same baseline only render and score the candidate. Cases are

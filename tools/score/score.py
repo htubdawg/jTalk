@@ -25,6 +25,7 @@ holds only the cases whose audio changed.
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import html
 import json
@@ -312,17 +313,21 @@ def score_build(rev: str | None, cases: list[dict], asr_model: str) -> tuple[str
 # Reporting
 
 
-def verdict(a: dict, b: dict) -> str:
+def verdict(a: dict, b: dict, case: dict | None = None) -> str:
     if a["audio"] == b["audio"]:
         return "same"
+    hit = lambda r: case is not None and "target" in case and target_heard(case, r)
     worse = (
+        (hit(a) and not hit(b))
+        or
         b["wer"] > a["wer"] + THRESHOLDS["wer"]
         or b["word_prob"] < a["word_prob"] - THRESHOLDS["word_prob"]
         or b["dnsmos_ovrl"] < a["dnsmos_ovrl"] - THRESHOLDS["dnsmos_ovrl"]
         or b["dnsmos_sig"] < a["dnsmos_sig"] - THRESHOLDS["dnsmos_sig"]
     )
     better = (
-        b["wer"] < a["wer"] - THRESHOLDS["wer"]
+        (hit(b) and not hit(a))
+        or b["wer"] < a["wer"] - THRESHOLDS["wer"]
         or b["word_prob"] > a["word_prob"] + THRESHOLDS["word_prob"]
         or b["dnsmos_ovrl"] > a["dnsmos_ovrl"] + THRESHOLDS["dnsmos_ovrl"]
         or b["dnsmos_sig"] > a["dnsmos_sig"] + THRESHOLDS["dnsmos_sig"]
@@ -354,7 +359,15 @@ def summary_rows(cases, base, cand) -> list[str]:
         rows.append(f"| {label} | {a:.{digits}f} | {b:.{digits}f} | {b - a:+.{digits}f} |")
     heard = lambda r: sum(r[c["id"]]["wer"] == 0 for c in cases)
     rows.append(f"| Cases heard exactly | {heard(base)} | {heard(cand)} | {heard(cand) - heard(base):+d} |")
+    targets = [c for c in cases if "target" in c]
+    if targets:
+        hits = lambda r: sum(target_heard(c, r[c["id"]]) for c in targets)
+        rows.insert(0, f"| **Target words heard** (of {len(targets)}) | {hits(base)} | {hits(cand)} | {hits(cand) - hits(base):+d} |")
     return rows
+
+
+def target_heard(case: dict, result: dict) -> bool:
+    return case["target"] in normalize(result["heard"])
 
 
 def write_report(cases, base_label, base, cand_label, cand, seed: int) -> Path:
@@ -362,7 +375,7 @@ def write_report(cases, base_label, base, cand_label, cand, seed: int) -> Path:
     if out.exists():
         shutil.rmtree(out)
     (out / "audio").mkdir(parents=True)
-    verdicts = {c["id"]: verdict(base[c["id"]], cand[c["id"]]) for c in cases}
+    verdicts = {c["id"]: verdict(base[c["id"]], cand[c["id"]], c) for c in cases}
     counts = {v: sum(x == v for x in verdicts.values()) for v in ("same", "changed", "better", "worse", "mixed")}
 
     lines = [
@@ -457,7 +470,8 @@ def write_listening_page(out, cases, base, cand, verdicts, seed) -> None:
         for slot, (who, result) in zip("XY", pair):
             name = f"audio/{case['id']}-{slot}.wav"
             loudness_matched(Path(result["wav"]), out / name)
-            files.append({"slot": slot, "who": who, "file": name})
+            data = base64.b64encode((out / name).read_bytes()).decode()
+            files.append({"slot": slot, "who": who, "file": f"data:audio/wav;base64,{data}"})
         trials.append({"id": case["id"], "words": expected_words(case), "files": files})
     rng.shuffle(trials)
     body = []
@@ -484,7 +498,7 @@ section{{border-top:1px solid #ddd;padding:1rem 0}} h2{{font-size:1.05rem;margin
 textarea{{width:100%;height:8rem;font:13px monospace}}
 </style></head><body>
 <h1>jTalk blind A/B</h1>
-<p>{len(trials)} changed cases. X and Y are the baseline and candidate in random order,
+<p>{len(trials)} changed lines. X and Y are the baseline and candidate in random order,
 matched at {LISTEN_LUFS:.0f} LUFS. Choose the take you prefer, then select <b>Reveal</b>.</p>
 {''.join(body) or '<p>No audio changed between the builds.</p>'}
 <p><button id="reveal">Reveal</button></p>
@@ -531,7 +545,8 @@ def main() -> None:
         for case in cases:
             r = results[case["id"]]
             print(f"{case['id']:<18} wer {r['wer']:.2f}  prob {r['word_prob']:.2f}  "
-                  f"ovrl {r['dnsmos_ovrl']:.2f}  sig {r['dnsmos_sig']:.2f}  heard “{r['heard']}”")
+                  f"ovrl {r['dnsmos_ovrl']:.2f}  sig {r['dnsmos_sig']:.2f}  heard “{r['heard']}”"
+                  + ("" if "target" not in case else " ✓" if target_heard(case, r) else " ✗"))
         return
 
     _, base_label, base = score_build(args.baseline, cases, args.asr_model)
