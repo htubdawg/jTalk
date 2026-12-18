@@ -127,6 +127,10 @@ fn push_pitch(pitch: &mut Vec<Pitch>, time: f64, hz: f64) {
     }
 }
 
+/// Experiment: hold pitch up between the first and last accent of a phrase
+/// (a "hat") instead of rising and falling on every accented word.
+const HAT_PITCH: bool = false;
+
 fn append_legacy_pitch(
     pitch: &mut Vec<Pitch>,
     phrase: Range<f64>,
@@ -139,6 +143,7 @@ fn append_legacy_pitch(
     let baseline = |time: f64| hz * excited * (1.08 - 0.18 * (time - phrase.start) / length);
     let question = punctuation == '?';
     let last_accent = nuclei.iter().rposition(|nucleus| nucleus.accent >= 1.0);
+    let first_accent = nuclei.iter().position(|nucleus| nucleus.accent >= 1.0);
     push_pitch(pitch, phrase.start, baseline(phrase.start) * 0.97);
     for (n, &Nucleus { time, accent, .. }) in nuclei.iter().enumerate() {
         let lift = if question && n + 1 == nuclei.len() {
@@ -146,6 +151,11 @@ fn append_legacy_pitch(
             -0.05
         } else if Some(n) == last_accent {
             0.20 * excited
+        } else if HAT_PITCH
+            && let (Some(first), Some(last)) = (first_accent, last_accent)
+            && (first..last).contains(&n)
+        {
+            0.12 * excited
         } else {
             0.12 * accent * excited
         };

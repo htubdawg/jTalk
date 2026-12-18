@@ -598,7 +598,7 @@ impl ReleaseAspiration {
 
 /// Experiment: level of the nasal murmur's upper resonances, which keep M and
 /// N from sounding like a B or D voice bar, and the velum's time constant.
-const NASAL_PRESENCE: f64 = 0.0;
+const NASAL_PRESENCE: f64 = 3.0;
 const VELUM_SECONDS: f64 = 0.008;
 
 /// How quickly dialogue formants move between phones. A slower glide was
