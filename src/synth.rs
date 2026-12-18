@@ -601,6 +601,7 @@ impl ReleaseAspiration {
 const FLOW_ATTACK_SECONDS: f64 = 0.010;
 const FLOW_RELEASE_SECONDS: f64 = 0.014;
 const FLOW_VOICED_FLOOR: f64 = 0.0;
+const FLOW_FORMANT_SECONDS: f64 = 0.012;
 
 fn render_voiced(
     plan: &Plan,
@@ -626,7 +627,7 @@ fn render_voiced(
         f64::from(seed) / f64::from(u32::MAX) * 2.0 - 1.0
     };
     let follow = |seconds: f64| 1.0 - (-1.0 / (seconds * rate)).exp();
-    let formant_follow = follow(0.012);
+    let formant_follow = follow(if singing { 0.012 } else { FLOW_FORMANT_SECONDS });
     let glide_follow = follow(0.008);
     let gesture_follow = [follow(0.009), follow(0.012), follow(0.016)];
     let nasal_follow = follow(0.018);
