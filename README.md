@@ -59,7 +59,8 @@ The default is `--prosody legacy`. Rust callers can select the preview with
 `plan_speech_with_prosody` and `SpeechProsody::Preview`.
 
 Use `--articulation connected` with `jtalk speak` to try anticipatory vowel
-transitions and context-dependent K/G releases. It can be used with either
+transitions. All dialogue uses place-dependent stop bursts and voice onset
+times, and K/G releases that follow the neighbouring vowels. It can be used with either
 prosody mode. The default is `--articulation classic`. See the
 [connected speech research notes](docs/connected-speech-notes.md).
 

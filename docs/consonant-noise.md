@@ -247,3 +247,34 @@ noise. A blind A/B of −18 dB and −6 dB on ten lines preferred −6 dB on six
 −18 dB on one, and heard no difference on three. The listener reported
 small differences overall. Dialogue turbulence is now −6 dB. Whisper
 delivery and singing keep their own levels.
+
+## Stop consonants (December 2026)
+
+A phoneme recognizer identified 47 of 62 consonants in the minimal-pair and
+stop cases on the previous build. K after a vowel was heard as T, initial P
+and T were often heard as voiced, and T was sometimes heard as K. In
+“Now say tie again,” voicing crept in within about 15 ms of the T release,
+which listeners hear as a voiced stop. These changes apply to voiced dialogue.
+Singing and whisper keep their earlier stop treatment.
+
+- **Voice onset time** follows place: 55 ms after P, 65 ms after T, 75 ms
+  after K. Voicing stays off for 70% of the interval and then starts
+  quickly, and F1 is damped while the aspiration lasts. After a word-final
+  stop the shorter release into the next word is kept.
+- **Release bursts** lengthen from the lips back: 8 ms for P, 14 ms for T,
+  11 ms for D, 22 ms for K, 17 ms for G. T and K are 4 dB stronger and D and
+  G 3 dB stronger. T and D use a wide band centred near 4.3 and 4.0 kHz.
+- **Velar releases** take their centre from the following vowel, which was
+  previously limited to connected articulation.
+- **Velar pinch:** a front or central vowel before K or G ends with F2 and
+  F3 drawing together. Back vowels already sit near the velar closure.
+
+With these changes the recognizer identified 55 of 62 consonants, and the
+mean probability of the right consonant rose from 0.71 to 0.83. No consonant
+that was right before became wrong. Whisper heard 10 of 34 target words, up
+from 7. DNSMOS overall rose by 0.04 on average and fell by 0.14 on “Can you
+hear me?” with the robot preset and on the continuation sentence. Giving
+D and G a closed-mouth voice bar was tried and rejected: it lowered DNSMOS
+by up to 0.35 on ordinary sentences. The remaining voiced-stop misses
+(die, dot, goat, got, guy) are partly a property of the multilingual
+recognizer, described in the [scoring notes](scoring.md).

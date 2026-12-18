@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>__TITLE__</title>
+<meta name="claude:search" content="A blind A/B listening test for a speech synthesizer. Each line has two takes, X and Y, in random order; the listener picks the one they prefer or marks them the same, then reveals which build each choice was and copies the result. Plain listening sheet with audio players.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700&family=Red+Hat+Text:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#070f26);--ink:light-dark(#0b1f4b,#e8ecf6);--band:#0b1f4b;--line:light-dark(#d7dce8,#24315a);--acc:#e0115f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+header{background:var(--band);color:#fff;padding:28px 16px 24px}
+header div,main{max-width:760px;margin:0 auto}
+h1{font:700 clamp(30px,6vw,44px)/1.05 "Red Hat Display",system-ui,sans-serif;margin:0 0 10px}
+header p{margin:0;max-width:62ch;opacity:.9}
+main{padding:8px 16px 48px}
+section{border-bottom:1px solid var(--line);padding:18px 0}
+h2{font:600 18px/1.3 "Red Hat Text",system-ui,sans-serif;margin:0 0 10px}
+.takes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:10px}
+.take{display:flex;align-items:center;gap:10px}
+.take b{font:700 20px "Red Hat Display",sans-serif;width:22px}
+audio{width:100%;height:44px}
+.choices{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.choices label{display:flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:8px;cursor:pointer}
+.choices label:has(input:checked){border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+input[type=radio]{accent-color:var(--acc);width:18px;height:18px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:24px 0 10px}
+button{font:600 16px "Red Hat Text",sans-serif;min-height:44px;padding:0 18px;border-radius:8px;border:0;background:var(--acc);color:#fff;cursor:pointer}
+button.alt{background:transparent;color:var(--ink);border:1px solid var(--line)}
+button:focus-visible,label:focus-within{outline:3px solid var(--acc);outline-offset:2px}
+#count{font-weight:600}
+textarea{width:100%;min-height:9rem;font:13px/1.4 ui-monospace,monospace;background:transparent;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px}
+</style></head><body>
+<header><div><h1>__TITLE__</h1>
+<p>__INTRO__</p></div></header>
+<main>
+<div id="list"></div>
+<div class="bar"><button id="reveal" type="button">Reveal</button><button id="copy" class="alt" type="button">Copy result</button><span id="count"></span></div>
+<textarea id="result" readonly aria-label="Result" placeholder="Your choices appear here after Reveal"></textarea>
+</main>
+<script>
+{
+const key = __KEY__;
+const trials = __TRIALS__;
+const names = __NAMES__;
+const esc = s => s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+document.getElementById('list').innerHTML = trials.map(t => `
+<section><h2>“${esc(t.words)}”</h2>
+<div class="takes">${['X','Y'].map(s => `<div class="take"><b>${s}</b><audio controls preload="none" src="audio/${t.id}-${s}.wav"></audio></div>`).join('')}</div>
+<div class="choices">${['X','Y','Same'].map(v => `<label><input type="radio" id="${t.id}-${v}" name="${t.id}" value="${v}"> ${v}</label>`).join('')}</div>
+</section>`).join('');
+const count = () => {
+  const n = trials.filter(t => document.querySelector(`input[name="${t.id}"]:checked`)).length;
+  document.getElementById('count').textContent = `${n} of ${trials.length} answered`;
+};
+document.addEventListener('change', count);
+const result = () => {
+  const out = {};
+  for (const t of trials) {
+    const pick = document.querySelector(`input[name="${t.id}"]:checked`);
+    out[t.id] = !pick ? null : pick.value === 'Same' ? 'same' : names[key[t.id][pick.value]];
+  }
+  return JSON.stringify(out, null, 1);
+};
+document.getElementById('reveal').addEventListener('click', () => { document.getElementById('result').value = result(); });
+document.getElementById('copy').addEventListener('click', async e => {
+  const text = result(); document.getElementById('result').value = text;
+  try { await navigator.clipboard.writeText(text); e.target.textContent = 'Copied'; }
+  catch { document.getElementById('result').select(); e.target.textContent = 'Select and copy the text below'; }
+});
+addEventListener('claude:export', e => e.detail.setRows('#list', trials.map(t => {
+  const pick = document.querySelector(`input[name="${t.id}"]:checked`);
+  return {Line: t.words, Choice: pick ? pick.value : ''};
+})));
+count();
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body></html>

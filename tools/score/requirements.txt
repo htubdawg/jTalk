@@ -4,4 +4,6 @@ onnxruntime==1.32.0
 librosa==1.1.0
 pyloudnorm==0.1.1
 numpy
+torch==2.16.0
+transformers==5.27.1
 soundfile

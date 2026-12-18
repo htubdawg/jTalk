@@ -6,6 +6,7 @@ It compares jTalk with itself. No human recording is involved.
 
 | Measure | Tool | What it tells us |
 | --- | --- | --- |
+| Consonants identified, probability of the right consonant | [wav2vec2 phoneme recognizer](https://huggingface.co/facebook/wav2vec2-lv-60-espeak-cv-ft) on CPU | Forced-choice consonant identification with no language model. The main measure for consonant work |
 | Words heard, word error rate, mean word probability | [Whisper](https://github.com/SYSTRAN/faster-whisper) `small.en` on CPU | Intelligibility. The minimal pairs in a carrier phrase isolate consonants |
 | SIG, BAK, OVRL | [DNSMOS P.835](https://github.com/microsoft/DNS-Challenge/tree/master/DNSMOS) | Predicted listener ratings of the voice signal, noise and overall quality |
 | Duration, pitch median and range, voiced fraction, 4–8 kHz energy, peak, quiet gaps | librosa / NumPy | Checks timing, intonation, hiss and the broken-up cadence measure used in the [connected speech notes](connected-speech-notes.md) |
@@ -13,12 +14,23 @@ It compares jTalk with itself. No human recording is involved.
 DNSMOS was trained on recorded speech, so jTalk sits low on its 1–5 scale.
 Read differences between builds, not absolute values. Whisper's language
 model can fill in a word it barely heard, so word probability is reported
-alongside the error rate.
+alongside the error rate. Its language model also pulls an unclear word in
+“Now say ___ again” toward “that” or “bye”, so use it for whole sentences
+and the consonant identification for minimal pairs.
+
+Each case with an `ipa` field marks one or more consonants in braces. For
+each one, the phoneme recognizer scores the whole phone sequence with every
+consonant of the same class (stops, fricatives, nasals or approximants) in
+its place. The report counts how often the right consonant wins and gives
+its probability. The recognizer is multilingual. It sometimes decodes the
+carrier in a Mandarin-like mode, where a short-lag English D or G is written
+as T or K, so a few voiced-stop misses are expected even when the stop
+sounds right.
 
 ## Run it
 
-Install the Python packages once (CPU only; about 1 GB with the Whisper
-model, which downloads from Hugging Face on first use):
+Install the Python packages once (CPU only; about 4 GB with PyTorch and
+the models, which download from Hugging Face on first use):
 
 ```sh
 python3 -m venv .venv-score
@@ -40,8 +52,10 @@ The report goes to `target/score/report/report.md`. Cases whose audio did
 not change are marked `same`. A change is marked `worse`, `better` or
 `mixed` when the error rate moves, or word probability, OVRL or SIG move by
 more than the thresholds at the top of the script. `listen.html` in the same
-folder is a self-contained blind A/B page (audio embedded) with only the changed
-cases, matched at −23 LUFS. Use `--case` to keep it to a few lines.
+folder holds `listen/`, a blind A/B page and its WAV files, matched at
+−23 LUFS. It holds the changed cases, or only those named with `--listen`.
+`--title` and `--names` label the page and the two builds. The folder can
+be opened locally or published as a page as it is.
 
 Builds and scores are cached under `target/score/`, so repeated comparisons
 against the same baseline only render and score the candidate. Cases are

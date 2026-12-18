@@ -18,14 +18,13 @@ Usage (from the repository root, with tools/score/requirements.txt installed):
 The candidate defaults to the working tree, uncommitted edits included.
 Results are cached per build in target/score/, so re-running a comparison
 only scores builds that changed. The report is written to
-target/score/report/ as report.md plus listen.html, a blind A/B page that
-holds only the cases whose audio changed.
+target/score/report/ as report.md plus listen/, a blind A/B page that
+holds only the cases whose audio changed (or those named with --listen).
 """
 
 from __future__ import annotations
 
 import argparse
-import base64
 import hashlib
 import html
 import json
@@ -49,7 +48,7 @@ METRIC_RATE = 16_000
 LISTEN_LUFS = -23.0
 QUIET_DB = 35.0  # a 5 ms window this far below the loudest one counts as quiet
 QUIET_MIN = 0.040  # report quiet stretches at least this long (seconds)
-METRICS_VERSION = 1  # bump when a metric changes so cached results are rescored
+METRICS_VERSION = 2  # bump when a metric changes so cached results are rescored
 
 # A change past one of these marks a case as a regression or an improvement.
 THRESHOLDS = {
@@ -57,6 +56,7 @@ THRESHOLDS = {
     "word_prob": 0.05,
     "dnsmos_ovrl": 0.10,
     "dnsmos_sig": 0.10,
+    "p_correct": 0.10,
 }
 
 
@@ -172,6 +172,15 @@ def render(binary: Path, case: dict, out: Path) -> None:
 # Metrics
 
 _whisper = None
+_phoneme = None
+PHONEME_MODEL = "facebook/wav2vec2-lv-60-espeak-cv-ft"
+# Each consonant is identified against the others in its class.
+CONSONANT_CLASSES = [
+    ["p", "b", "t", "d", "k", "ɡ"],
+    ["f", "v", "θ", "ð", "s", "z", "ʃ", "ʒ"],
+    ["m", "n", "ŋ"],
+    ["l", "ɹ", "w", "j"],
+]
 
 
 def normalize(text: str) -> list[str]:
@@ -235,7 +244,71 @@ def quiet_gaps(audio: np.ndarray, rate: int) -> list[float]:
     return [round(g, 3) for g in gaps if g >= QUIET_MIN]
 
 
-def measure(path: Path, expected: str, asr_model: str) -> dict:
+def parse_ipa(ipa: str) -> tuple[list[str], list[int]]:
+    """Split "n aʊ {t} aɪ" into phones and the indices of the braced slots."""
+    phones, slots = [], []
+    for token in ipa.split():
+        if token.startswith("{") and token.endswith("}"):
+            slots.append(len(phones))
+            token = token[1:-1]
+        phones.append(token)
+    return phones, slots
+
+
+def identify_consonants(audio: np.ndarray, ipa: str) -> dict:
+    """Forced-choice consonant identification with a phoneme recognizer.
+
+    For every braced slot, each consonant of the same class is put in its
+    place and the recognizer's CTC likelihood of the whole phone sequence
+    is compared. There is no language model, so only the acoustics decide.
+    """
+    global _phoneme
+    import torch
+    from transformers import AutoModelForCTC, AutoProcessor
+
+    if _phoneme is None:
+        processor = AutoProcessor.from_pretrained(PHONEME_MODEL)
+        model = AutoModelForCTC.from_pretrained(PHONEME_MODEL).eval()
+        _phoneme = processor, model
+    processor, model = _phoneme
+    vocab = processor.tokenizer.get_vocab()
+    values = processor(audio, sampling_rate=METRIC_RATE, return_tensors="pt").input_values
+    with torch.no_grad():
+        logits = model(values).logits[0]
+    log_probs = torch.log_softmax(logits, dim=-1)
+    free = processor.decode(logits.argmax(-1))
+
+    def nll(phones: list[str]) -> float:
+        missing = [p for p in phones if p not in vocab]
+        if missing:
+            raise SystemExit(f"phones not in the recognizer's inventory: {missing}")
+        target = torch.tensor([[vocab[p] for p in phones]])
+        return float(torch.nn.functional.ctc_loss(
+            log_probs.unsqueeze(1), target, torch.tensor([log_probs.shape[0]]),
+            torch.tensor([len(phones)]), blank=processor.tokenizer.pad_token_id,
+            reduction="sum", zero_infinity=True,
+        ))
+
+    phones, slots = parse_ipa(ipa)
+    results = []
+    for slot in slots:
+        expected = phones[slot]
+        group = next(g for g in CONSONANT_CLASSES if expected in g)
+        scores = []
+        for option in group:
+            trial = list(phones)
+            trial[slot] = option
+            scores.append(-nll(trial))
+        scores = np.array(scores)
+        posterior = np.exp(scores - scores.max())
+        posterior /= posterior.sum()
+        best = group[int(np.argmax(scores))]
+        results.append({"expected": expected, "heard": best,
+                        "p_correct": float(posterior[group.index(expected)])})
+    return {"phones_heard": free, "consonants": results}
+
+
+def measure(path: Path, expected: str, asr_model: str, ipa: str | None = None) -> dict:
     import librosa
     import soundfile
     from speechmos import dnsmos
@@ -261,7 +334,9 @@ def measure(path: Path, expected: str, asr_model: str) -> dict:
     total = spectrum[freqs >= 50].sum() or 1e-20
 
     gaps = quiet_gaps(audio, rate)
+    phonetic = identify_consonants(low, ipa) if ipa else {}
     return {
+        **phonetic,
         "heard": heard,
         "wer": errors / max(len(reference), 1),
         "word_prob": word_prob,
@@ -296,13 +371,13 @@ def score_build(rev: str | None, cases: list[dict], asr_model: str) -> tuple[str
         wav = folder / f"{case['id']}.wav"
         render(binary, case, wav)
         digest = hashlib.sha1(wav.read_bytes()).hexdigest()
-        stamp = f"{digest}:{asr_model}:{METRICS_VERSION}:{expected_words(case)}"
+        stamp = f"{digest}:{asr_model}:{METRICS_VERSION}:{expected_words(case)}:{case.get('ipa', '')}"
         cached = cache.get(case["id"])
         if cached and cached.get("stamp") == stamp:
             results[case["id"]] = cached
             continue
         print(f"  scoring {key} {case['id']}", file=sys.stderr)
-        entry = measure(wav, expected_words(case), asr_model)
+        entry = measure(wav, expected_words(case), asr_model, case.get("ipa"))
         entry.update(stamp=stamp, audio=digest, wav=str(wav))
         results[case["id"]] = cache[case["id"]] = entry
         cache_path.write_text(json.dumps(cache, indent=1))
@@ -317,8 +392,12 @@ def verdict(a: dict, b: dict, case: dict | None = None) -> str:
     if a["audio"] == b["audio"]:
         return "same"
     hit = lambda r: case is not None and "target" in case and target_heard(case, r)
+    right = lambda r: sum(c["heard"] == c["expected"] for c in r.get("consonants", []))
+    p_right = lambda r: sum(c["p_correct"] for c in r.get("consonants", []))
     worse = (
-        (hit(a) and not hit(b))
+        right(b) < right(a)
+        or p_right(b) < p_right(a) - THRESHOLDS["p_correct"]
+        or (hit(a) and not hit(b))
         or
         b["wer"] > a["wer"] + THRESHOLDS["wer"]
         or b["word_prob"] < a["word_prob"] - THRESHOLDS["word_prob"]
@@ -326,7 +405,9 @@ def verdict(a: dict, b: dict, case: dict | None = None) -> str:
         or b["dnsmos_sig"] < a["dnsmos_sig"] - THRESHOLDS["dnsmos_sig"]
     )
     better = (
-        (hit(b) and not hit(a))
+        right(b) > right(a)
+        or p_right(b) > p_right(a) + THRESHOLDS["p_correct"]
+        or (hit(b) and not hit(a))
         or b["wer"] < a["wer"] - THRESHOLDS["wer"]
         or b["word_prob"] > a["word_prob"] + THRESHOLDS["word_prob"]
         or b["dnsmos_ovrl"] > a["dnsmos_ovrl"] + THRESHOLDS["dnsmos_ovrl"]
@@ -359,6 +440,15 @@ def summary_rows(cases, base, cand) -> list[str]:
         rows.append(f"| {label} | {a:.{digits}f} | {b:.{digits}f} | {b - a:+.{digits}f} |")
     heard = lambda r: sum(r[c["id"]]["wer"] == 0 for c in cases)
     rows.append(f"| Cases heard exactly | {heard(base)} | {heard(cand)} | {heard(cand) - heard(base):+d} |")
+    slots = [c for c in cases if c.get("ipa")]
+    if slots:
+        def ident(r):
+            found = [s for c in slots for s in r[c["id"]].get("consonants", [])]
+            return sum(s["heard"] == s["expected"] for s in found), len(found), (
+                float(np.mean([s["p_correct"] for s in found])) if found else 0.0)
+        (ha, n, pa), (hb, _, pb) = ident(base), ident(cand)
+        rows.insert(0, f"| Mean probability of the right consonant | {pa:.3f} | {pb:.3f} | {pb - pa:+.3f} |")
+        rows.insert(0, f"| **Consonants identified** (of {n}) | {ha} | {hb} | {hb - ha:+d} |")
     targets = [c for c in cases if "target" in c]
     if targets:
         hits = lambda r: sum(target_heard(c, r[c["id"]]) for c in targets)
@@ -370,7 +460,8 @@ def target_heard(case: dict, result: dict) -> bool:
     return case["target"] in normalize(result["heard"])
 
 
-def write_report(cases, base_label, base, cand_label, cand, seed: int) -> Path:
+def write_report(cases, base_label, base, cand_label, cand, seed: int, listen=None,
+                 title="jTalk blind A/B", names=("baseline", "candidate")) -> Path:
     out = WORK / "report"
     if out.exists():
         shutil.rmtree(out)
@@ -408,6 +499,20 @@ def write_report(cases, base_label, base, cand_label, cand, seed: int) -> Path:
             f"{fmt_delta(a['dnsmos_ovrl'], b['dnsmos_ovrl'])} | {fmt_delta(a['dnsmos_sig'], b['dnsmos_sig'])} | "
             f"{fmt_delta(a['duration'], b['duration'], 3)} | {fmt_delta(a['longest_gap'], b['longest_gap'], 3)} |"
         )
+    slot_cases = [c for c in cases if c.get("ipa")]
+    if slot_cases:
+        lines += ["", "## Consonant identification", "",
+                  "Forced choice among consonants of the same class, scored by a phoneme",
+                  "recognizer with no language model. Each cell shows the consonant chosen",
+                  "and the probability given to the right one.", "",
+                  "| Case | Consonant | Baseline | Candidate | Phones heard (candidate) |",
+                  "| --- | --- | --- | --- | --- |"]
+        for case in slot_cases:
+            a, b = base[case["id"]], cand[case["id"]]
+            for i, (x, y) in enumerate(zip(a.get("consonants", []), b.get("consonants", []))):
+                cell = lambda s: f"{'✓' if s['heard'] == s['expected'] else '✗ ' + s['heard']} {s['p_correct']:.2f}"
+                phones = b.get("phones_heard", "") if i == 0 else ""
+                lines.append(f"| {case['id'] if i == 0 else ''} | {x['expected']} | {cell(x)} | {cell(y)} | {phones} |")
     changed_heard = [c for c in cases if base[c["id"]]["heard"] != cand[c["id"]]["heard"]]
     if changed_heard:
         lines += ["", "## Transcripts that changed", ""]
@@ -440,7 +545,7 @@ def write_report(cases, base_label, base, cand_label, cand, seed: int) -> Path:
         json.dumps({"baseline": base_label, "candidate": cand_label, "verdicts": verdicts,
                     "baseline_results": base, "candidate_results": cand}, indent=1)
     )
-    write_listening_page(out, cases, base, cand, verdicts, seed)
+    write_listening_page(out, cases, base, cand, verdicts, seed, listen, title, names)
     return report
 
 
@@ -457,65 +562,44 @@ def loudness_matched(src: Path, dst: Path) -> None:
     soundfile.write(dst, np.clip(audio, -1, 1), rate, subtype="PCM_16")
 
 
-def write_listening_page(out, cases, base, cand, verdicts, seed) -> None:
-    """A blind A/B page for the cases whose audio changed."""
+def write_listening_page(out, cases, base, cand, verdicts, seed, listen=None,
+                         title="jTalk blind A/B", names=("baseline", "candidate")) -> Path:
+    """A blind A/B page, in listen/, for the cases whose audio changed.
+
+    The folder holds index.html and its WAV files and can be opened locally
+    or published as a page as it stands.
+    """
     rng = random.Random(seed)
-    trials = []
+    folder = out / "listen"
+    (folder / "audio").mkdir(parents=True, exist_ok=True)
+    trials, key = [], {}
     for case in cases:
-        if verdicts[case["id"]] == "same":
+        if verdicts[case["id"]] == "same" or (listen and case["id"] not in listen):
             continue
         pair = [("baseline", base[case["id"]]), ("candidate", cand[case["id"]])]
         rng.shuffle(pair)
-        files = []
+        key[case["id"]] = {}
         for slot, (who, result) in zip("XY", pair):
-            name = f"audio/{case['id']}-{slot}.wav"
-            loudness_matched(Path(result["wav"]), out / name)
-            data = base64.b64encode((out / name).read_bytes()).decode()
-            files.append({"slot": slot, "who": who, "file": f"data:audio/wav;base64,{data}"})
-        trials.append({"id": case["id"], "words": expected_words(case), "files": files})
+            loudness_matched(Path(result["wav"]), folder / "audio" / f"{case['id']}-{slot}.wav")
+            key[case["id"]][slot] = who
+        trials.append({"id": case["id"], "words": expected_words(case)})
     rng.shuffle(trials)
-    body = []
-    for t in trials:
-        players = "".join(
-            f'<div class="take"><b>{f["slot"]}</b><audio controls preload="none" src="{f["file"]}"></audio></div>'
-            for f in t["files"]
-        )
-        choices = "".join(
-            f'<label><input type="radio" name="{t["id"]}" value="{v}"> {v}</label>'
-            for v in ("X", "Y", "same")
-        )
-        body.append(
-            f'<section data-id="{t["id"]}"><h2>“{html.escape(t["words"])}”</h2>{players}'
-            f'<div class="choices">Prefer: {choices}</div></section>'
-        )
-    key = {t["id"]: {f["slot"]: f["who"] for f in t["files"]} for t in trials}
-    page = f"""<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>jTalk blind A/B</title>
-<style>
-body{{font:16px system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem;color:#222}}
-section{{border-top:1px solid #ddd;padding:1rem 0}} h2{{font-size:1.05rem;margin:.2rem 0 .6rem}}
-.take{{display:flex;align-items:center;gap:.6rem;margin:.3rem 0}} .choices label{{margin-right:1rem}}
-textarea{{width:100%;height:8rem;font:13px monospace}}
-</style></head><body>
-<h1>jTalk blind A/B</h1>
-<p>{len(trials)} changed lines. X and Y are the baseline and candidate in random order,
-matched at {LISTEN_LUFS:.0f} LUFS. Choose the take you prefer, then select <b>Reveal</b>.</p>
-{''.join(body) or '<p>No audio changed between the builds.</p>'}
-<p><button id="reveal">Reveal</button></p>
-<textarea id="result" readonly placeholder="Choices appear here after Reveal"></textarea>
-<script>
-const key = {json.dumps(key)};
-document.getElementById('reveal').onclick = () => {{
-  const out = {{}};
-  for (const [id, slots] of Object.entries(key)) {{
-    const pick = document.querySelector(`input[name="${{id}}"]:checked`);
-    out[id] = pick ? (pick.value === 'same' ? 'same' : slots[pick.value]) : null;
-  }}
-  document.getElementById('result').value = JSON.stringify(out, null, 1);
-}};
-</script></body></html>
-"""
-    (out / "listen.html").write_text(page)
+    intro = (
+        f"{len(trials)} lines, two takes each, in random order and matched at "
+        f"{LISTEN_LUFS:.0f} LUFS. One take is {html.escape(names[0])} and the other is "
+        f"{html.escape(names[1])}. Pick the one you prefer, or Same, then select Reveal "
+        "and copy the result back to Claude."
+    )
+    page = (
+        Path(__file__).with_name("listen.html").read_text()
+        .replace("__TITLE__", html.escape(title))
+        .replace("__INTRO__", intro)
+        .replace("__KEY__", json.dumps(key))
+        .replace("__TRIALS__", json.dumps(trials, ensure_ascii=False))
+        .replace("__NAMES__", json.dumps({"baseline": names[0], "candidate": names[1]}, ensure_ascii=False))
+    )
+    (folder / "index.html").write_text(page)
+    return folder
 
 
 # --------------------------------------------------------------------------
@@ -531,6 +615,10 @@ def main() -> None:
     compare.add_argument("--case", action="append", help="only this case id (repeatable)")
     compare.add_argument("--asr-model", default="small.en", help="faster-whisper model (default small.en)")
     compare.add_argument("--seed", type=int, default=0, help="order of the blind A/B page")
+    compare.add_argument("--listen", action="append", help="put only this case on the A/B page (repeatable)")
+    compare.add_argument("--title", default="jTalk blind A/B", help="title of the A/B page")
+    compare.add_argument("--names", default="baseline,candidate",
+                         help="what the A/B page calls the two builds, comma separated")
     single = sub.add_parser("run", help="score one build and print its results")
     single.add_argument("--rev", help="git revision (default: the working tree)")
     single.add_argument("--group", action="append")
@@ -551,9 +639,10 @@ def main() -> None:
 
     _, base_label, base = score_build(args.baseline, cases, args.asr_model)
     _, cand_label, cand = score_build(args.candidate, cases, args.asr_model)
-    report = write_report(cases, base_label, base, cand_label, cand, args.seed)
+    report = write_report(cases, base_label, base, cand_label, cand, args.seed, args.listen,
+                          args.title, tuple(args.names.split(",", 1)))
     print(report.read_text())
-    print(f"Report: {report}\nListening page: {report.parent / 'listen.html'}", file=sys.stderr)
+    print(f"Report: {report}\nListening page: {report.parent / 'listen' / 'index.html'}", file=sys.stderr)
 
 
 if __name__ == "__main__":
