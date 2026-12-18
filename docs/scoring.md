@@ -68,3 +68,13 @@ be opened locally or published as a page as it is.
 Builds and scores are cached under `target/score/`, so repeated comparisons
 against the same baseline only render and score the candidate. Cases are
 defined in [`tools/score/cases.toml`](../tools/score/cases.toml).
+
+## Listening results
+
+| Round | Choice | Result |
+| --- | --- | --- |
+| Consonant noise −18 vs −6 dB | Blind A/B, 10 lines | −6 dB preferred, kept |
+| Stop bursts and voice onset | Blind A/B, 10 lines | Previous build preferred, reverted |
+| LF glottal source: crisper, warmer, lively vs current | Pick one of four | Current voice picked, source removed |
+
+`tools/score/choices.py` makes the pick-one page used in the last round.
