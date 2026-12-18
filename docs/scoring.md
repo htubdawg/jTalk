@@ -76,5 +76,6 @@ defined in [`tools/score/cases.toml`](../tools/score/cases.toml).
 | Consonant noise −18 vs −6 dB | Blind A/B, 10 lines | −6 dB preferred, kept |
 | Stop bursts and voice onset | Blind A/B, 10 lines | Previous build preferred, reverted |
 | LF glottal source: crisper, warmer, lively vs current | Pick one of four | Current voice picked, source removed |
+| Room tail, softer static, both vs current | Pick one of four | Softer static picked; all heard as nearly identical |
 
 `tools/score/choices.py` makes the pick-one page used in the last round.
