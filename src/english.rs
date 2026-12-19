@@ -330,6 +330,9 @@ pub(crate) fn distribute(plan: &mut Plan, sounds: &[Sound], start: f64, end: f64
 const STRONG_RHYTHM: bool = false;
 /// Experiment, off: shorter punctuation pauses.
 const SHORT_PAUSES: bool = false;
+/// Experiment, off: phrase-final lengthening lands on the last stressed
+/// vowel, so "morning" stretches "mor" rather than "-ning".
+const FINAL_STRESS_LENGTHENING: bool = false;
 
 /// Short words that are normally unaccented in running speech.
 const FUNCTION_WORDS: &[&str] = &[
@@ -383,6 +386,10 @@ fn add_phrase(
         };
         let final_word = i + 1 == phrase.len();
         let last_nucleus = sounds.iter().rposition(|sound| sound.is_nucleus());
+        let last_stressed = sounds
+            .iter()
+            .rposition(|sound| sound.is_nucleus() && sound.stress == 1)
+            .filter(|_| FINAL_STRESS_LENGTHENING);
         let mut cursor = start;
         for (j, &sound) in sounds.iter().enumerate() {
             let mut factor = if function {
@@ -392,7 +399,20 @@ fn add_phrase(
             } else {
                 1.0
             };
-            if final_word && let Some(last) = last_nucleus {
+            if final_word
+                && let (Some(last), Some(stressed)) = (last_nucleus, last_stressed)
+                && stressed < last
+            {
+                factor *= if j == stressed {
+                    1.35
+                } else if j == last {
+                    0.9
+                } else if j > last {
+                    1.2
+                } else {
+                    1.0
+                };
+            } else if final_word && let Some(last) = last_nucleus {
                 factor *= match j.cmp(&last) {
                     std::cmp::Ordering::Equal => 1.35,
                     std::cmp::Ordering::Greater => 1.2,

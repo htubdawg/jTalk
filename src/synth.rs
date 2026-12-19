@@ -633,6 +633,9 @@ const NASAL_SHELF: f64 = 0.0;
 /// pentatonic scale and the glottal pulse becomes a band-limited sawtooth with
 /// a sub-octave, played through the same vocal tract.
 const TALKBOX: f64 = 0.0;
+/// Experiment, off: how far dialogue pitch snaps to the talkbox's scale with
+/// the normal voice source (1 = onto the notes).
+const PITCH_SNAP: f64 = 0.0;
 
 fn poly_blep(phase: f64, step: f64) -> f64 {
     if phase < step {
@@ -669,6 +672,9 @@ fn snap_to_scale(hz: f64) -> f64 {
 /// "on Monday") is close to a silent hole. ×3 matches the low band; the
 /// listener picked ×2 over ×3 and over the previous level.
 const NASAL_VOICE: f64 = 2.0;
+/// Experiment, off at 1: voicing factor for a nasal between a vowel (or R)
+/// and a vowel. At ×2 the N of "morning" is 3 dB louder than its vowels.
+const MEDIAL_NASAL: f64 = 1.0;
 
 /// How quickly dialogue formants move between phones. Listening tied 12 and
 /// 30 ms; with the vowel arc below, 12 ms identifies 10 more of 62 consonants
@@ -896,6 +902,15 @@ fn render_voiced(
         let next_phone = plan.phones.get(index + 1).filter(|p| contiguous(phone, p));
         let next = next_phone.map(|p| profile(&p.symbol));
         let mut shape = profile(&phone.symbol);
+        if MEDIAL_NASAL != 1.0
+            && !singing
+            && shape.nasal > 0.0
+            && previous.is_some_and(|p| p.vowel || prior_phone.is_some_and(|q| q.symbol == "R"))
+            && next.is_some_and(|n| n.vowel)
+        {
+            // A nasal between a vowel (or R) and a vowel, as in "morning".
+            shape.voice *= MEDIAL_NASAL;
+        }
         let w_vowel = next.filter(|following| phone.symbol == "W" && following.vowel);
         let phone_formant_follow = if w_vowel.is_some() {
             [glide_follow; 3]
@@ -1152,6 +1167,8 @@ fn render_voiced(
                     (target_hz * (1.0 + 0.22 * accent_effort)).min(rate * 0.4)
                 } else if TALKBOX > 0.0 && !singing {
                     snap_to_scale(target_hz)
+                } else if PITCH_SNAP > 0.0 && !singing {
+                    target_hz * (snap_to_scale(target_hz) / target_hz).powf(PITCH_SNAP)
                 } else {
                     target_hz
                 };

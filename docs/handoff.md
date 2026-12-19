@@ -9,7 +9,7 @@ session 5 (nasal shelf, three-sample page).
 1. Read "Working with the user" and "Where things stand".
 2. A fresh container has none of the research files. Run the setup in
    "Fresh container setup" before measuring anything.
-3. The open question is the user's pick on the three-sample page (see "Session 5").
+3. The open questions are the user's two picks on the "Morning and melody" page (see "Session 5b").
 
 ## Working with the user
 
@@ -118,6 +118,30 @@ the bridge line): Now; 1 obvious = shelf 8 + damp 1.5; 2 second = 1 +
 sub-octave through the same tract; Whisper WER 0 on sentence three, DNSMOS
 1.64 against 2.61). Apply whichever the user picks.
 
+## Session 5b: "morning" and musical phrasing
+
+User verdict on the three samples: the nasal fixes "sound horrible", the
+talkbox was "kinda good", "something about having musicality to the
+phrasing". They asked to focus on **"morning"**.
+
+"morning" (M AO R N IX NG, sentence-final) in jTalk: the N is 3 dB louder
+than the vowels around it (Praat intensity 85 against 82–84 dB), and
+phrase-final lengthening went to the unstressed IX (×1.35), so the word may
+read as "mor-NING". The recognizer hears the final NG as N or L in every
+take, the reference as ŋ.
+
+New switches, off and bit-identical: `MEDIAL_NASAL` (synth.rs; voicing
+factor for a nasal between a vowel or R and a vowel), `FINAL_STRESS_LENGTHENING`
+(english.rs; when the last vowel of a phrase is unstressed, the last stressed
+vowel gets ×1.35 and the unstressed one ×0.9), `PITCH_SNAP` (synth.rs;
+snaps dialogue pitch to the talkbox's A minor pentatonic with the normal
+source; 1 = onto the notes).
+
+`MEDIAL_NASAL` 0.5 makes the recognizer hear the morning N as L (12/14);
+the stretch keeps 13/14. Sentence three, Whisper WER 0 for all; DNSMOS:
+now 2.61, notes 2.62, notes + `WIDE_ARCS` 2.82 (pitch 131–199 Hz against
+126–158).
+
 ## Switched-off experiments (all `false` / `0.0`, bit-identical when off)
 
 * `src/synth.rs`:
@@ -219,4 +243,5 @@ it on a page for the user.
 | `75b02fbb…` current voice, four sentences | — | "Phrase [three] still needs work" |
 | `6a3913f0…` sentence three | A before, B N ring moved | Same; change kept |
 | `4a13ec8a…` sentence three | A nasals ×3, B ×2, C ×1 | **B slightly better; applied** |
-| `04992187…` three new voices | Now, obvious, second, crazy (labelled) | Awaiting the user |
+| `04992187…` three new voices | Now, obvious, second, crazy (labelled) | **Shelf takes "sound horrible"; talkbox "kinda good"**: user likes musicality in the phrasing. Do not apply `NASAL_SHELF` |
+| `f182be96…` morning and melody | Morning: now, quieter N, stress on "mor", both. Music: now, notes, notes + wide melody, talkbox + wide melody (labelled) | Awaiting the user |
