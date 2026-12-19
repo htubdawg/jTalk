@@ -649,6 +649,11 @@ const MICROPROSODY: f64 = 0.0;
 /// Level of the low voicing hum through the closure of B, D and G after a
 /// voiced sound.
 const VOICE_BAR: f64 = 0.012;
+/// Experiment, off: a release click at the opening of every stop, and its
+/// decay time. A natural voice's stops open with a sharp broadband transient;
+/// jTalk's B and G faded in from the closure with almost none.
+const RELEASE_CLICK: f64 = 0.0;
+const CLICK_SECONDS: f64 = 0.0008;
 const VOICED_OBSTRUENTS: &[&str] = &["B", "D", "G", "V", "DH", "Z", "ZH", "JH"];
 
 fn poly_blep(phase: f64, step: f64) -> f64 {
@@ -1014,6 +1019,15 @@ fn render_voiced(
         // leave energy behind a stop closure.
         let mut turbulence = Resonator::default();
         let mut turbulence_skirt = Resonator::default();
+        let mut click_filter = Resonator::default();
+        // Where the release click rings: diffuse and low at the lips, high at
+        // the tongue tip, compact near the vowel's F2 at the back of the tongue.
+        let click_place = match phone.symbol.as_str() {
+            "B" | "P" => Some((1500.0, 3500.0)),
+            "D" | "T" => Some((4000.0, 3500.0)),
+            "G" | "K" => Some((shape.band * 1.1, 1000.0)),
+            _ => None,
+        };
         let mut secondary_turbulence = Resonator::default();
         let mut frication_low = 0.0;
         let duration = phone.end - phone.start;
@@ -1593,6 +1607,20 @@ fn render_voiced(
                 // Voiced fricatives pulse with the glottal cycle.
                 if shape.voice > 0.0 && !closed_voiced_stop && !whisper {
                     noise *= 0.5 + 1.6 * flow;
+                }
+            }
+            if RELEASE_CLICK > 0.0
+                && !singing
+                && !whisper
+                && let Some((center, width)) = click_place
+            {
+                // A stop opens with a brief broadband transient, a few
+                // milliseconds long, ahead of its frication.
+                let age = elapsed - (duration - stop_release_time);
+                if (0.0..8.0 * CLICK_SECONDS).contains(&age) {
+                    let ring = click_filter.next(white, center, width, rate);
+                    let decay = (-age / CLICK_SECONDS).exp();
+                    noise += RELEASE_CLICK * noise_gain * decay * (ring + 0.15 * white);
                 }
             }
             // Fade the tract at the edges of a phrase so its ringing is not cut off.

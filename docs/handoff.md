@@ -272,6 +272,26 @@ level, F1 cutback) to make the automatic score trustworthy again.
 The Preview prosody mode and singing are untouched. `NATURAL_MELODY` (the
 hand rule) stays off; the learned melody replaces it.
 
+## Session 5g: crisper stops
+
+User on the ear-check clips: heard right, but they "don't exactly sound
+amazing". Spectrograms of "Now say bad/gap again." against the reference:
+every reference stop opens with a thin (2–3 ms) broadband transient up to
+8 kHz, then voicing at once; jTalk's B and G fade in from the closure with
+almost no release (its burst is narrow-band noise that swells over the
+release, smoothed and −12 dB since the "static" fix).
+
+`RELEASE_CLICK` (off) adds a click at the start of each stop's release:
+white noise through a place resonator (labial 1.5 kHz / 3.5 kHz wide,
+alveolar 4 kHz / 3.5 kHz, velar 1.1 × the burst band / 1 kHz) plus 0.15
+white, decaying with `CLICK_SECONDS` 0.8 ms, for 8 × that. At 2.5 ms
+decay and 15 ms it smeared into wide bars. Recognizer: clicks make B read
+more like P (bad 0.38 → 0.07). 12 lines: now WER 0.021, DNSMOS 2.870;
+click 1.5: 0.070, 2.863; click 4: 0.026, 2.707 (SIG 3.145 → 3.232).
+
+Page `87a27d03…` "Crisper stops": now, click 1.5, click 4 on four lines
+with many stops. Awaiting the user.
+
 ## Switched-off experiments (all `false` / `0.0`, bit-identical when off)
 
 * `src/synth.rs`:
