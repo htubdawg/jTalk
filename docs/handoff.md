@@ -375,3 +375,4 @@ it on a page for the user.
 | `f7a095e0…` speech melody | Now, speech melody, wider, copied melody (labelled; lines 8, 6, 1) | **Copied melody "really good"**; the rule takes "break down during 'so we will have to'" |
 | `7391f49d…` learned melody | Now, copied, learned (fitted ×1.6, floor −8; lines 8, 6, 1, all held out) | **"Pretty good but sort of melts on 'morning'"** |
 | `57af5cea…` morning without the melt | Copied, learned, learned + glide, learned + glide + lift 4 (lines 8, 6) | **"Glide from higher sounds alright"; applied** |
+| `fb2035ed…` which word do you hear? | New default: "Now say bad/buy/gap/mad again." with two-word buttons (recognizer hears pad, pie, cap, mat) | Awaiting the user |
