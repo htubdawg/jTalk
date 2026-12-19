@@ -25,7 +25,7 @@ below is committed and pushed there.
 | Consonant turbulence −12 dB, rounded frication | `consonant_gain`, frication smoothing | User picked "less static" |
 | Desktop: jitter 0, oversampling | `src/desktop/windows.rs` | User picked "steady" |
 | Nasal release at the velum (no zero sweep) | `velum_*` in `render_voiced` | User picked it; removed the wah on "north" |
-| Formant transitions 30 ms | `DIALOGUE_FORMANT_SECONDS` | Tied with 12 ms; kept |
+| Formant transitions 12 ms plus vowel arc 0.4 | `DIALOGUE_FORMANT_SECONDS`, `VOWEL_ARC` | Consonants 37 → 47 of 62, DNSMOS +0.09 on 50 cases; F2 frozen 20% → 16% (reference 6%) |
 | Nasal murmur ring (×3) | `NASAL_PRESENCE` | Tied; Whisper now hears "on Monday" |
 | Open quotient 0.55 → 0.67, breath ×0.75 | `open_quotient`, `breath_level` | DNSMOS 2.77 → 2.87 on 12 lines, WER down |
 
@@ -94,16 +94,40 @@ Desktop settings; "pairs" means `--group pairs --group stops` (34 cases).
 * Note: `tune.py` restores `src/synth.rs` from its research base, not from
   git. Run `git checkout src/synth.rs` after a sweep.
 
+## Session 3: choppy flow
+
+Measured against the reference (12 tuning lines, desktop settings):
+
+| Measure | Reference | jTalk before | Verdict |
+| --- | ---: | ---: | --- |
+| Voicing breaks per second | 3.75 | 2.45 | jTalk smoother |
+| Pitch step where voicing resumes (st) | 3.8 | 1.0 | jTalk smoother |
+| Word duration share, correlation | | 0.97 | close (function words ×1.11, final ×0.93) |
+| Syllable interval variation (CV) | 0.42 | 0.29 | jTalk more even |
+| F2 frozen (Praat formants, `motion.py`) | 6% | 20% | **jTalk static** |
+| F2 speed, 90th percentile (Hz/ms) | 20.9 | 12.9 | jTalk slower |
+
+* MFCC flux (`flow.py`) said the same but is confounded: cycle jitter alone
+  lowered its plateau share. `motion.py` (formant tracks) is not.
+* Pitch movement (vibrato), formant follower shape (two stages) and slower
+  glides did not unfreeze vowels; slower glides wrecked WER.
+* Fix: `VOWEL_ARC` pulls each vowel toward the previous sound's formants at
+  its start and the next sound's at its end, quadratic, gone by mid-vowel.
+  A linear pull across the whole vowel cancels out (frozen 24%) and costs
+  DNSMOS 0.1. The 12 ms follower supplies the consonant gain (alone: +8
+  consonants, but frozen 33%); the arc keeps vowels moving.
+* Pairs, separately: arc alone +1 consonant; 12 ms alone +8; both +10.
+* Listening page (A/B, key in `target/score/choices-flow/key.json`) sent to the user.
+
 ## Suggested next steps
 
-1. The user's three complaints: static (fixed earlier), kazoo buzz (heard as
-   gone in the current default) and choppy flow through sentences. Flow is
-   the open one; loudness flow already measures close to the reference, so
-   look at pitch and timing continuity across words next.
-2. Brightness only with a consonant-safe design (see the table above);
-   brightening is what made the buzz audible.
-3. Keep listening rounds rare: one two-clip page only for a large,
-   measured change.
+1. Await the user's verdict on the flow page. If they hear the new take as
+   choppier, keep `VOWEL_ARC` and return the follower to 30 ms (the arc
+   alone is neutral on consonants).
+2. Vowels are still frozen 16% of the time against 6%: try an inherent
+   drift in monophthongs, or a larger arc with the next-sound pull starting
+   earlier (span 0.6, power 2).
+3. Syllable rhythm is more even than natural (CV 0.29 against 0.42).
 
 ## Things that measured as no effect (do not retry blindly)
 

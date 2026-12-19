@@ -620,9 +620,15 @@ impl ReleaseAspiration {
 const NASAL_PRESENCE: f64 = 3.0;
 const VELUM_SECONDS: f64 = 0.008;
 
-/// How quickly dialogue formants move between phones. A slower glide was
-/// picked over the original 12 ms snap, which sounded choppy.
-const DIALOGUE_FORMANT_SECONDS: f64 = 0.030;
+/// How quickly dialogue formants move between phones. Listening tied 12 and
+/// 30 ms; with the vowel arc below, 12 ms identifies 10 more of 62 consonants
+/// in the minimal pairs and raises their DNSMOS by 0.14.
+const DIALOGUE_FORMANT_SECONDS: f64 = 0.012;
+/// Coarticulation in dialogue vowels: a vowel starts partway toward the
+/// previous sound's formants and curves toward the next sound's, instead of
+/// reaching its target and standing still. Formant tracking found F2 frozen
+/// for 20% of voiced time against 6% in a natural voice; this brings it to 16%.
+const VOWEL_ARC: f64 = 0.4;
 
 fn render_voiced(
     plan: &Plan,
@@ -1275,6 +1281,18 @@ fn render_voiced(
                 .map_or(0.0, |shift| shift.progress(remaining, expressive));
             for (band, formant) in formants.iter_mut().enumerate() {
                 let mut target = lerp(shape.first[band], shape.last[band], tail);
+                if !singing && shape.vowel {
+                    // Quadratic pulls that fade out by the middle of the vowel.
+                    let x = (elapsed / duration).clamp(0.0, 1.0);
+                    if let Some(p) = &previous {
+                        let pull = VOWEL_ARC * (1.0 - 2.0 * x).max(0.0).powi(2);
+                        target = lerp(target, p.last[band], pull);
+                    }
+                    if let Some(n) = &next {
+                        let pull = VOWEL_ARC * (2.0 * x - 1.0).max(0.0).powi(2);
+                        target = lerp(target, n.first[band], pull);
+                    }
+                }
                 if let Some(shift) = &anticipation {
                     target = lerp(target, shift.formants[band], shift.mix[band] * progress);
                 }
