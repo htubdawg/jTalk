@@ -87,4 +87,28 @@ defined in [`tools/score/cases.toml`](../tools/score/cases.toml).
 | Nasal murmur ring, more ring, more ring with crisp velum vs current | Pick one of four | Current or light ring; light ring made the dialogue default (Whisper now hears "on Monday") |
 | Hat pitch, reduced small words, both vs current | Pick one of four | None preferred, dropped |
 
+Listening rounds stopped there: most choices were heard as identical, and
+the scores agreed (the whole series moved DNSMOS overall by +0.02). Later
+work uses automatic sweeps instead.
+
+## Automatic sweeps
+
+`score.py --desktop` renders plain dialogue cases with the desktop app's
+settings (`--breath 0.73 --jitter 0 --oversample`). A sweep over 12
+dialogue lines with those settings, one setting at a time:
+
+| Setting | Range tried | DNSMOS overall | Result |
+| --- | --- | --- | --- |
+| Glottal open quotient | −0.10 to +0.25 | 2.69 to 2.89 (2.77 at 0) | +0.12 adopted for dialogue |
+| Source presence shelf | ×0 to ×3 | 2.74 to 2.78 | No clear effect |
+| F1 to F3 bandwidths | ×0.7 to ×2 | 2.72 to 2.75 | Current is best |
+| F4 to F6 bandwidths | ×0.6 to ×2.5 | 2.77 | No effect |
+| Pulse skew, rounded closure | 0.5 to 0.8, 0 to 1 | 2.65 to 2.80 | Worse than current |
+| Formant transition time | 12 to 50 ms | 2.75 to 2.79 | No clear effect |
+| Nasal murmur ring | 0 to 8 | 2.77 | No effect |
+
+The longer open quotient also lowered word errors on those lines (6.2% to
+4.0%). Dialogue breath was scaled by 0.75 to keep it at its earlier level
+relative to the softer pulse.
+
 `tools/score/choices.py` makes the pick-one pages used in the last rounds.

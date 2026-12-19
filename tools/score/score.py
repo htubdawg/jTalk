@@ -31,6 +31,7 @@ import json
 import os
 import random
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -163,9 +164,16 @@ def expected_words(case: dict) -> str:
     return score_lyrics(ROOT / case["score"])
 
 
+# Flags added to every plain spoken case, e.g. the desktop app's settings.
+SPEAK_FLAGS: list[str] = []
+DESKTOP_FLAGS = ["--breath", "0.73", "--jitter", "0", "--oversample"]
+
+
 def render(binary: Path, case: dict, out: Path) -> None:
     if "text" in case:
-        command = [str(binary), "speak", case["text"]]
+        # Cases with their own flags test another mode; leave them as written.
+        extra = [] if "flags" in case else SPEAK_FLAGS
+        command = [str(binary), "speak", case["text"], *extra]
     else:
         command = [str(binary), "sing", str(ROOT / case["score"])]
     command += [*case.get("flags", []), "--sample-rate", str(RENDER_RATE), "-o", str(out)]
@@ -367,6 +375,8 @@ def score_build(rev: str | None, cases: list[dict], asr_model: str) -> tuple[str
     key, label = build_key(rev)
     binary = build(rev, key)
     folder = WORK / "runs" / key
+    if SPEAK_FLAGS:
+        folder /= "flags-" + hashlib.sha1(" ".join(SPEAK_FLAGS).encode()).hexdigest()[:8]
     folder.mkdir(parents=True, exist_ok=True)
     cache_path = folder / "results.json"
     cache = json.loads(cache_path.read_text()) if cache_path.exists() else {}
@@ -628,7 +638,12 @@ def main() -> None:
     single.add_argument("--group", action="append")
     single.add_argument("--case", action="append")
     single.add_argument("--asr-model", default="small.en")
+    for command in (compare, single):
+        command.add_argument("--desktop", action="store_true",
+                             help="speak with the desktop app's settings (" + " ".join(DESKTOP_FLAGS) + ")")
+        command.add_argument("--flags", default="", help="extra jtalk flags for spoken cases")
     args = parser.parse_args()
+    SPEAK_FLAGS.extend((DESKTOP_FLAGS if args.desktop else []) + shlex.split(args.flags))
 
     cases = load_cases(args.group, args.case)
     if args.command == "run":

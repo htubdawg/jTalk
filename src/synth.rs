@@ -671,8 +671,10 @@ fn render_voiced(
     let mut whisper_filter = whisper.then(|| Biquad::lowpass(2450.0, rate, FRAC_1_SQRT_2));
     // The desktop's classic dialogue renderer also needs a bounded breath
     // layer at high slider settings. The glottal pulse still follows Breath.
+    // The 0.75 keeps breath at its earlier level relative to the softer
+    // dialogue glottal pulse.
     let breath_level = if !singing {
-        voice.breath / (1.0 + 6.0 * voice.breath)
+        0.75 * voice.breath / (1.0 + 6.0 * voice.breath)
     } else if clean {
         voice.breath / (1.0 + 2.1 * voice.breath)
     } else {
@@ -721,7 +723,10 @@ fn render_voiced(
     };
     let breath_gain = BREATH_LEVEL * if singing { 1.25 } else { 1.0 };
     // A breathier voice keeps the glottis open longer in each cycle.
-    let open_quotient = if singing { 0.5 } else { 0.55 } + 0.2 * voice.breath;
+    // Dialogue keeps the glottis open for longer than it originally did
+    // (0.55): the softer pulse scored clearly higher on DNSMOS overall
+    // quality and lower on word errors in an automatic sweep.
+    let open_quotient = if singing { 0.5 } else { 0.67 } + 0.2 * voice.breath;
     let open_quotient = if shout {
         0.45 + 0.05 * voice.breath
     } else {
