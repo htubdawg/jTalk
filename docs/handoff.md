@@ -28,6 +28,7 @@ below is committed and pushed there.
 | Formant transitions 30 ms | `DIALOGUE_FORMANT_SECONDS` | Tied with 12 ms; kept |
 | Nasal murmur ring (×3) | `NASAL_PRESENCE` | Tied; Whisper now hears "on Monday" |
 | Open quotient 0.55 → 0.67, breath ×0.75 | `open_quotient`, `breath_level` | DNSMOS 2.77 → 2.87 on 12 lines, WER down |
+| Cycle jitter 30 cents, scaled by breath (full at 0.73, none at 0) | `CYCLE_JITTER_CENTS`, `CYCLE_JITTER_BREATH` | Harmonic depth 15.2/10.4/7.3 → 8.8/4.5/3.0 dB (reference 7.1/4.1/2.3); pairs word prob 0.645 → 0.646, consonants 37 → 37 |
 
 ## Switched-off experiments in `src/synth.rs`
 
@@ -36,9 +37,8 @@ below is committed and pushed there.
   vowel spectrum close to the reference (band error 87 → 18 dB). Costs Whisper
   confidence on the minimal pairs (0.645 → 0.571). The user heard it as a
   "broken kazoo": brightening exposes the buzz below.
-* `CYCLE_JITTER_CENTS`, `CYCLE_SHIMMER`: cycle-to-cycle irregularity for
-  dialogue only, separate from the Jitter control (which also drives shimmer
-  and slow wander, the probable cause of the earlier "wah").
+* `CYCLE_SHIMMER`: cycle-to-cycle amplitude irregularity for dialogue
+  (0.08 measured slightly worse on DNSMOS).
 
 ## The key finding: the buzz is measurable
 
@@ -62,20 +62,43 @@ DNSMOS and WER on the 12 tuning lines (desktop settings):
 | 40 cents | 2.845 | 0.053 | 0.884 |
 | 30 cents + shimmer 0.08 | 2.840 | 0.062 | 0.881 |
 
+## Session 2 results (cycle jitter on, brightness retried)
+
+Desktop settings; "pairs" means `--group pairs --group stops` (34 cases).
+
+| Variant (all with jitter 30) | Pairs consonants (of 62) | Pairs word prob | 12-line WER | Vowel band error |
+| --- | ---: | ---: | ---: | ---: |
+| HEAD (no jitter, not bright) | 37 | 0.645 | 0.057 | 95 |
+| Jitter 30 | 37 | 0.646 | 0.062 | 95 |
+| Jitter 36 | 38 | 0.646 | 0.042 | 93 |
+| Bright, full | 30 | 0.581 | 0.032 | 20 |
+| Bright, upper F4–F6 only | 36 | 0.653 | 0.046 | 101 |
+| Bright, higher poles only | 34 | 0.597 | — | — |
+| Bright, poles gated by voicing | 29 | 0.589 | 0.058 | 28 |
+| Bright, poles mixed 50 % / 30 % | 30 / 33 | 0.602 / 0.610 | 0.036 / 0.036 | 43 / 57 |
+
+* The higher poles cost the consonants: they lift the burst so K reads as T
+  ("rock", "lock"). Gating them by voicing made B/D/G read as P/T/K instead
+  (brightness arriving late reads as a late voice onset). Wider F4–F6
+  bandwidths (×2 to ×4) and wider pole bandwidths gave nothing. Kept off.
+* Jitter 36 matches the upper bands best but doubles the pairs DNSMOS drop
+  (−0.06 against −0.03), so 30 was applied.
+* Low band (0.5–1.5 kHz) is still 19.8 against 15.8. Breath ×4 gives 18.6,
+  ×8 gives 16.7 but DNSMOS −0.057 (more noise; the user disliked "static").
+  The breath lowpass cutoff had no effect at desktop settings. Not applied.
+* Note: `tune.py` restores `src/synth.rs` from its research base, not from
+  git. Run `git checkout src/synth.rs` after a sweep.
+
 ## Suggested next steps
 
-1. Turn on `CYCLE_JITTER_CENTS` at about 30 and check the minimal pairs
-   (`score.py run --desktop --group pairs --group stops`; mean word prob
-   baseline 0.645).
-2. With the buzz reduced, retry `BRIGHT_VOICE`. Try wider F4 to F6 bandwidths
-   than 150/100/150 Hz, because narrow peaks ring like a kazoo. Then recheck
-   word prob on the pairs.
-3. The low band (0.5–1.5 kHz) is still about 2–4 dB too harmonic. Jitter
-   barely touches low harmonics; pitch-synchronous aspiration noise is the
-   natural remedy there. Keep it under 4.5 kHz, because broadband noise was
-   measured to hurt Whisper (hiss).
-4. When something is clearly better, apply it, then send the user **one**
-   before/after page.
+1. Wait for the user's verdict on the jitter before/after page. If they
+   hear it as rough or "gravelly", try 20 cents.
+2. The low band is the remaining buzz gap. Ideas not yet tried: jitter that
+   scales up for low harmonics only is impossible (jitter is per period), so
+   try a pitch-synchronous noise burst at glottal closure, band-limited to
+   0.5–1.5 kHz, rather than more of the existing breath layer.
+3. Brightness: only consider it again with a consonant-safe design, for
+   example poles applied to vowel nuclei only with transitions left dark.
 
 ## Things that measured as no effect (do not retry blindly)
 
