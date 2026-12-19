@@ -129,17 +129,18 @@ switches off in the code: `STRONG_RHYTHM` and `SHORT_PAUSES`
 (`src/english.rs`), `WIDE_ARCS` (`src/prosody.rs`, hat plus three times the
 pitch range). Artifact `fed3e22c-7f12-4c83-b06f-387017885f6d`:
 **A = rhythm, B = pitch (wide arcs), C = current, D = short pauses.**
-Whichever the user picks says which direction to tune, back toward robotic.
+Result: "C or D" (current or short pauses); rhythm and wide pitch arcs not
+chosen. The reference pauses longer than jTalk at punctuation (longest
+internal silence 250-400 ms against 110-235 ms), so short pauses move away
+from natural and were not applied. All three switches stay off. The user is
+now close to indifferent on flow; further flow work has weak evidence.
 
 ## Suggested next steps
 
-1. Choppy flow is still unexplained by ear. Measured and either close to the
-   reference or inaudible: loudness flow, pauses, voicing breaks, word
-   durations, formant motion. Untested by ear: the word-by-word pitch zigzag
-   (content words +2 to 3 st, small words down, every ~200 ms; the reference
-   moves in fewer, larger phrase arcs) and the even syllable rhythm (CV 0.29
-   against 0.42). These would be larger audible changes.
-2. Keep listening rounds rare: one two-clip page only for a large change.
+1. Flow: no listening round has found an audible improvement (jitter, vowel
+   arc, hat, rhythm, pitch range, pauses). Do not spend more rounds on it
+   unless the user raises it again.
+2. Brightness only with a consonant-safe design (see Session 2).
 
 ## Things that measured as no effect (do not retry blindly)
 
