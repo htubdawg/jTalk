@@ -111,4 +111,24 @@ The longer open quotient also lowered word errors on those lines (6.2% to
 4.0%). Dialogue breath was scaled by 0.75 to keep it at its earlier level
 relative to the softer pulse.
 
+### Against a reference voice
+
+To get a target that is not jTalk itself, six dialogue lines were also
+rendered with a neural TTS voice (Piper `en_US-lessac-medium`, used only for
+measurement). Findings:
+
+* Loudness flow is close to the reference: the share of near-silent frames
+  is the same (10%) and jTalk has fewer abrupt level changes. Choppiness is
+  not visible in the envelope.
+* DNSMOS rates the reference 3.22 overall (SIG 3.47, BAK 4.08) against
+  jTalk's 2.87, so the scale does separate them.
+* jTalk has almost nothing above 4 kHz: the 4 to 8 kHz band is −52 dB
+  against −21.5 dB in the reference. The cascade stops at F6, so the tract
+  alone puts 4.5 kHz 64 dB under F1.
+* Adding five poles from 6.5 to 10.5 kHz restored the band to −31 dB, but
+  all of that came from breath noise: the glottal pulse has no harmonics
+  there. It lowered Whisper's confidence on the minimal pairs (0.645 to
+  0.578, back to 0.642 with breath off), so it was dropped. Restoring the
+  top end needs a source with real high harmonics, not more air.
+
 `tools/score/choices.py` makes the pick-one pages used in the last rounds.
