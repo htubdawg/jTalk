@@ -146,6 +146,7 @@ N now rings at 800 Hz and 2.8 kHz at 0.6 level: N 6/6, nasals 12/14 (from
 only) helped DNSMOS but not N. 50 cases: target words 8 → 12, WER 0.180 →
 0.153, DNSMOS same, consonants 47 → 44 (stop pairs, likely noise).
 Measure: `score.identify_consonants` with `CONSONANT_CLASSES` patched to one sonorant class.
+Listening page: artifact `6a3913f0-2384-4ed3-bd88-8a0283bee850`, **A = before, B = after**.
 
 ## Suggested next steps
 
