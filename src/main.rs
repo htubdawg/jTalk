@@ -10,7 +10,7 @@ use jtalk::{
     Pronunciations, RenderInput, RenderOptions, Result, SongOptions, SpeechArticulation,
     SpeechDelivery, SpeechPlanOptions, SpeechProsody, SpeechTiming, Voice, plan_expressive_song,
     plan_expressive_speech, plan_song, plan_speech_with_options, render_with_delivery,
-    render_with_options, write_wav,
+    render_with_options, wildlife, write_wav,
 };
 
 #[derive(Parser)]
@@ -75,6 +75,30 @@ enum Command {
         /// Render internally at twice the WAV sample rate.
         #[arg(long)]
         oversample: bool,
+    },
+    /// Render an animal call for jSword (`jtalk call --list` shows them all).
+    Call {
+        /// jSword animal kind, e.g. shiba_inu.
+        kind: Option<String>,
+        /// Sound, e.g. bark.
+        sound: Option<String>,
+        #[arg(long, default_value_t = 0)]
+        seed: u64,
+        /// Body size, 0 (small) to 1 (large).
+        #[arg(long)]
+        size: Option<f64>,
+        /// Calm (0) to frantic (1).
+        #[arg(long)]
+        arousal: Option<f64>,
+        /// List every sound.
+        #[arg(long)]
+        list: bool,
+        /// Render every sound into the --output directory with a manifest.
+        #[arg(long)]
+        export_all: bool,
+        /// Variants per one-shot when exporting (loops get two).
+        #[arg(long, default_value_t = 8)]
+        variants: u64,
     },
 }
 
@@ -180,6 +204,39 @@ fn run(cli: Cli) -> Result<()> {
     };
     let pronunciations = load_overrides(settings.pronunciations.as_deref())?;
     let audio = match cli.command {
+        Command::Call {
+            kind,
+            sound,
+            seed,
+            size,
+            arousal,
+            list,
+            export_all,
+            variants,
+        } => {
+            if list {
+                for entry in wildlife::SOUNDS {
+                    let looped = if entry.looped { " (loop)" } else { "" };
+                    println!(
+                        "{} {}  [{}]{looped}  {}",
+                        entry.kind, entry.sound, entry.clip, entry.basis
+                    );
+                }
+                return Ok(());
+            }
+            let options = wildlife::CallOptions {
+                seed,
+                size,
+                arousal,
+            };
+            if export_all {
+                return export_wildlife(&settings.output, variants, settings.sample_rate);
+            }
+            let (Some(kind), Some(sound)) = (kind, sound) else {
+                return Err("give a kind and a sound, or --list".into());
+            };
+            wildlife::render_call(&kind, &sound, options, settings.sample_rate)?.audio
+        }
         Command::Serve { bind } => return web::serve(bind, &pronunciations),
         Command::Speak {
             text,
@@ -309,6 +366,54 @@ fn run(cli: Cli) -> Result<()> {
     } else {
         write_wav(&audio, BufWriter::new(File::create(settings.output)?))
     }
+}
+
+/// Write every wildlife sound as `kind/clip_sound_NN.wav` under `directory`,
+/// plus `manifest.json` with each file's timing.
+fn export_wildlife(directory: &Path, variants: u64, sample_rate: u32) -> Result<()> {
+    if directory == Path::new("-") {
+        return Err("--export-all needs an output directory (-o DIR)".into());
+    }
+    let mut entries = Vec::new();
+    for entry in wildlife::SOUNDS {
+        let count = if entry.looped { 2 } else { variants.max(1) };
+        std::fs::create_dir_all(directory.join(entry.kind))?;
+        for variant in 1..=count {
+            let options = wildlife::CallOptions {
+                seed: variant,
+                ..Default::default()
+            };
+            let call = wildlife::render_call(entry.kind, entry.sound, options, sample_rate)?;
+            let name = format!(
+                "{}/{}_{}_{variant:02}.wav",
+                entry.kind, entry.clip, entry.sound
+            );
+            write_wav(
+                &call.audio,
+                BufWriter::new(File::create(directory.join(&name))?),
+            )?;
+            let duration = call.audio.samples.len() as f64 / f64::from(sample_rate);
+            entries.push(serde_json::json!({
+                "file": name,
+                "kind": entry.kind,
+                "clip": entry.clip,
+                "sound": entry.sound,
+                "variant": variant,
+                "loop": call.looped,
+                "duration": (duration * 1000.0).round() / 1000.0,
+                "onset": (call.onset * 1000.0).round() / 1000.0,
+                "peak": (call.peak * 1000.0).round() / 1000.0,
+                "basis": entry.basis,
+            }));
+        }
+        eprintln!("{} {}: {count}", entry.kind, entry.sound);
+    }
+    let manifest = serde_json::json!({ "sample_rate": sample_rate, "files": entries });
+    std::fs::write(
+        directory.join("manifest.json"),
+        serde_json::to_string_pretty(&manifest)?,
+    )?;
+    Ok(())
 }
 
 fn main() -> std::process::ExitCode {

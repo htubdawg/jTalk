@@ -9,6 +9,7 @@ mod prosody;
 mod synth;
 mod timing;
 mod timing_coefficients;
+pub mod wildlife;
 
 pub use english::{
     Pronunciations, SpeechPlanOptions, plan_expressive_speech, plan_speech,
