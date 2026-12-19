@@ -3,6 +3,15 @@
 First pass of [the animal voices plan](animal-voices-plan.md), session of
 2026-12-19 on `claude-branch-two`. Read this before continuing.
 
+## Listener verdict
+
+The user listened to the whole page (two variants of every sound) and said
+**"these are all like really good."** That includes the sounds the
+classifier screen failed (barks, moo, frog, pigeon, hisses). The listener
+wins over the classifier: do not retune a sound only because the screen
+fails it. To improve a sound, ask a short closed question such as "which
+sound is worst?"
+
 ## What exists
 
 - **Engine** `src/wildlife/`, separate from the speech renderer (speech and
@@ -88,6 +97,8 @@ PyTorch index is blocked; PyPI's torch works), then download the two
 datasets from huggingface.co.
 
 ## Next steps, in order
+
+The list below came before the listener's verdict. Ask which sound is worst before working on any of it.
 
 1. Bark: compare log-mel frames of real and rendered barks over time (the
    classifier's view) to find what still reads as a caw; try a noisier,
