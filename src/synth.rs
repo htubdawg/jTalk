@@ -517,6 +517,14 @@ impl Biquad {
     }
 }
 
+/// Experiment, off: a brighter dialogue voice. A real vocal tract keeps
+/// resonating about every kilohertz; without poles above F6 the cascade falls
+/// off a cliff and vowels have almost no harmonics above 4 kHz. Upper formants
+/// at 3.5, 4.5 and 5.5 kHz plus these poles bring vowel spectra close to a
+/// natural reference voice. Breath noise is kept under 4.5 kHz so it adds no hiss.
+const BRIGHT_VOICE: bool = false;
+const HIGHER_POLES: [f64; 5] = [6100.0, 7100.0, 8100.0, 9100.0, 10_100.0];
+
 /// Oral sounds place the nasal zero on this pole, so the pair cancels out.
 const NASAL_POLE: f64 = 270.0;
 /// Calibrates the vocal tract output against consonant turbulence.
@@ -669,6 +677,10 @@ fn render_voiced(
     let whisper_high_pass = 1.0 - (-TAU * 400.0 / rate).exp();
     let whisper_low_pass = 1.0 - (-TAU * 3000.0 / rate).exp();
     let mut whisper_filter = whisper.then(|| Biquad::lowpass(2450.0, rate, FRAC_1_SQRT_2));
+    let mut breath_lowpass = [
+        Biquad::lowpass(4500.0, rate, (PI / 8.0).cos()),
+        Biquad::lowpass(4500.0, rate, (3.0 * PI / 8.0).cos()),
+    ];
     // The desktop's classic dialogue renderer also needs a bounded breath
     // layer at high slider settings. The glottal pulse still follows Breath.
     // The 0.75 keeps breath at its earlier level relative to the softer
@@ -683,6 +695,7 @@ fn render_voiced(
 
     // Vocal tract state carries across phone boundaries within a phrase.
     let mut tract = [Pole::default(); 6];
+    let mut higher = [Pole::default(); HIGHER_POLES.len()];
     let mut nasal_pole = Pole::default();
     let mut nasal_zero = Zero::default();
     let mut formants = [0.0; 3];
@@ -719,7 +732,11 @@ fn render_voiced(
     let upper = if singing {
         [(2950.0, 180.0), (3400.0, 220.0), (4900.0, 700.0)]
     } else {
-        [(3300.0, 250.0), (3750.0, 300.0), (4900.0, 700.0)]
+        if BRIGHT_VOICE {
+            [(3500.0, 150.0), (4500.0, 100.0), (5500.0, 150.0)]
+        } else {
+            [(3300.0, 250.0), (3750.0, 300.0), (4900.0, 700.0)]
+        }
     };
     let breath_gain = BREATH_LEVEL * if singing { 1.25 } else { 1.0 };
     // A breathier voice keeps the glottis open longer in each cycle.
@@ -860,6 +877,7 @@ fn render_voiced(
         };
         if previous.is_none() {
             tract = [Pole::default(); 6];
+            higher = [Pole::default(); HIGHER_POLES.len()];
             nasal_pole = Pole::default();
             nasal_zero = Zero::default();
             velum_zero = Zero::default();
@@ -1212,7 +1230,15 @@ fn render_voiced(
                 whisper_nasal_air += nasal_follow * (whisper_nasal_target - whisper_nasal_air);
                 4.5 * noise_gain * filter.next(whisper_air + 1.8 * whisper_nasal_air * whisper_low)
             } else {
-                source + breath * flow * breath_level * breath_gain
+                let breath = breath * flow * breath_level * breath_gain;
+                let breath = if BRIGHT_VOICE && !singing {
+                    breath_lowpass
+                        .iter_mut()
+                        .fold(breath, |signal, section| section.next(signal))
+                } else {
+                    breath
+                };
+                source + breath
             };
             let excitation =
                 tract_opening * (voicing * phonation + aspiration * ASPIRATION * aspirate);
@@ -1315,6 +1341,16 @@ fn render_voiced(
                                 rate,
                             );
                 tract_out += NASAL_PRESENCE * velum_open * ring;
+            }
+
+            if BRIGHT_VOICE && !singing && !whisper {
+                for (pole, hz) in higher.iter_mut().zip(HIGHER_POLES) {
+                    let hz = hz * voice.formant_scale;
+                    // Leave out poles the sample rate cannot hold.
+                    if 1.2 * hz < 0.45 * rate {
+                        tract_out = pole.next(tract_out, hz, 0.2 * hz, rate);
+                    }
+                }
             }
 
             let mut noise = 0.0;
