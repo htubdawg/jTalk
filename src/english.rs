@@ -431,6 +431,7 @@ fn add_phrase(
                     time: (cursor + end) * 0.5,
                     accent: accent * emphasis,
                     word_index: i,
+                    function,
                 });
             }
             plan.phones.push(Phone {

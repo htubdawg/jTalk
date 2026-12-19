@@ -9,7 +9,7 @@ session 5 (nasal shelf, three-sample page).
 1. Read "Working with the user" and "Where things stand".
 2. A fresh container has none of the research files. Run the setup in
    "Fresh container setup" before measuring anything.
-3. The open question is the user's pick on the "Speech melody" page (see "Session 5c"). This is the most promising lead so far.
+3. The lead is the speech melody (see "Session 5c" and "Session 5d"). The user called the **copied melody "really good"**; the open question is whether the learned melody gets close.
 
 ## Working with the user
 
@@ -186,6 +186,37 @@ lengthening of the nuclear word, phrase-final creak, nuclear accent placement
 (the reference often accents an earlier word, e.g. "Monday", and lets the
 last word carry the fall), rhythm tied to the accents.
 
+## Session 5d: a learned melody
+
+The rule (`NATURAL_MELODY`) failed on "so we will have to cross": it sat
+low and flat over five function words, then leapt to a big peak on "cross".
+The reference climbs gradually ("have to" is already high) and saves big
+peaks for a few words.
+
+`tools/score/research/melody/`: `corpus.txt` (70 new sentences),
+`extract.py` (the reference pitch at 20/50/80% of each jTalk vowel, on
+jTalk's timing, with planner features; 53 sentences survive the word-count
+check), `fit.py` (ridge regression: phrase type × role before/at/after the
+last accent × syllable class A/S/F/U, accent count, distance to the next
+accent, first, later phrase, position in phrase; prints held-out RMSE and
+the weights), `model.json` (the weights now in `FITTED_WEIGHTS`).
+
+Held out on the tune lines: per-syllable correlation with the reference
+0.49 (legacy 0.41), RMSE 3.2 st (legacy 3.4). Which words get accents is
+the hard part. Ported as `FITTED_MELODY` in prosody.rs (Rust targets match
+the Python model), with `FITTED_RANGE` 1.6 (regression shrinks the range)
+and `FITTED_FLOOR` −8 st. Music measures (reference / fitted ×1.6 + floor):
+range 13.7 / 10.9 st, final fall −11.7 / −8.6, loudness spread 2.9 / 2.5,
+offset 206 / 157 ms. 9 lines: WER 0.028, DNSMOS 2.854 at ×1.6 without
+the floor (copied melody 2.872, now 2.793). The learned melody still sits
+low over "so we will have to" (about −2 st), where the copy is at 0 to +4.
+
+If the user prefers the copy by a wide margin, ideas: more training data
+(the reference can read any number of sentences), word-level features
+(content word class, length, position of the word in the phrase), a
+smoother contour (fewer targets per syllable), and a high plateau before
+accents.
+
 ## Switched-off experiments (all `false` / `0.0`, bit-identical when off)
 
 * `src/synth.rs`:
@@ -289,4 +320,5 @@ it on a page for the user.
 | `4a13ec8a…` sentence three | A nasals ×3, B ×2, C ×1 | **B slightly better; applied** |
 | `04992187…` three new voices | Now, obvious, second, crazy (labelled) | **Shelf takes "sound horrible"; talkbox "kinda good"**: user likes musicality in the phrasing. Do not apply `NASAL_SHELF` |
 | `f182be96…` morning and melody | Morning: now, quieter N, stress on "mor", both. Music: now, notes, notes + wide melody, talkbox + wide melody (labelled) | "Voice still goes [broken] on morning"; musicality should come from speech itself, "not randomly throwing a scale at it" |
-| `f7a095e0…` speech melody | Now, speech melody, wider, copied melody (labelled; lines 8, 6, 1) | Awaiting the user |
+| `f7a095e0…` speech melody | Now, speech melody, wider, copied melody (labelled; lines 8, 6, 1) | **Copied melody "really good"**; the rule takes "break down during 'so we will have to'" |
+| `7391f49d…` learned melody | Now, copied, learned (fitted ×1.6, floor −8; lines 8, 6, 1, all held out) | Awaiting the user |
