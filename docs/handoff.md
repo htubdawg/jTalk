@@ -9,7 +9,7 @@ session 5 (nasal shelf, three-sample page).
 1. Read "Working with the user" and "Where things stand".
 2. A fresh container has none of the research files. Run the setup in
    "Fresh container setup" before measuring anything.
-3. The open questions are the user's two picks on the "Morning and melody" page (see "Session 5b").
+3. The open question is the user's pick on the "Speech melody" page (see "Session 5c"). This is the most promising lead so far.
 
 ## Working with the user
 
@@ -142,6 +142,50 @@ the stretch keeps 13/14. Sentence three, Whisper WER 0 for all; DNSMOS:
 now 2.61, notes 2.62, notes + `WIDE_ARCS` 2.82 (pitch 131–199 Hz against
 126–158).
 
+## Session 5c: the speech melody (most promising lead)
+
+Spectrograms of "morning" (`tools/score/research/music.py` and Praat):
+the reference falls an octave across the word and fades over ~200 ms; jTalk
+holds "-ning" at full loudness on a flat pitch and stops in 14 ms. The
+problem with "morning" is the sentence-final melody, not the nasals.
+
+`music.py DIR` compares 12 rendered lines (`DIR/0..11.wav`) with the
+reference, from the repo root. Reference against jTalk now:
+
+| Measure | Reference | Now | Melody | Melody wide |
+| --- | ---: | ---: | ---: | ---: |
+| Pitch range, st (5–95%) | 13.7 | 3.5 | 7.7 | 10.3 |
+| Final fall, st (last 0.5 s peak to end) | −11.7 | −2.8 | −5.2 | −6.6 |
+| Syllable peak loudness spread, dB | 2.9 | 1.1 | 2.4 | 3.5 |
+| Last peak to −25 dB, ms | 206 | 142 | 100 | 102 |
+
+The reference melody (plotted on jTalk timing with `guide.py --own-timing`)
+holds level pitches on unaccented syllables, rises 6–10 st on accents with
+downstep, and its last accent peaks early, then falls ~15 st to the floor.
+jTalk's legacy contour zigzags ±2 st per syllable.
+
+New switches, off and bit-identical: `NATURAL_MELODY` and `MELODY_TOP/MID/
+BOTTOM/DOWNSTEP/DECLINATION` (prosody.rs, `append_natural_pitch`; statements,
+continuation rise, yes/no rise), `MELODY_LOUDNESS` (synth.rs; dB per
+semitone of pitch above the speaking pitch, dialogue only), `FINAL_RELEASE`
+(synth.rs; fade of the last phone before a pause). `guide.py --own-timing`
+copies the reference pitch onto jTalk's own word timing (fails on lines 3,
+9, 11: word count mismatch).
+
+9 lines (0 1 2 4 5 6 7 8 10), Whisper and DNSMOS:
+
+| Take | WER | Word prob | DNSMOS |
+| --- | ---: | ---: | ---: |
+| Now | 0.028 | 0.893 | 2.793 |
+| **Melody** (top 8, mid 1.5, bottom −7, loudness 0.5, release 0.12) | 0.028 | 0.908 | **2.935** |
+| Melody wide (top 11, bottom −10) | 0.033 | 0.918 | 2.851 |
+| Copied melody (reference pitch; loudness 0.5, release 0.12) | 0.000 | 0.903 | 2.872 |
+
++0.14 DNSMOS is the largest single gain in the project. Ideas next: final
+lengthening of the nuclear word, phrase-final creak, nuclear accent placement
+(the reference often accents an earlier word, e.g. "Monday", and lets the
+last word carry the fall), rhythm tied to the accents.
+
 ## Switched-off experiments (all `false` / `0.0`, bit-identical when off)
 
 * `src/synth.rs`:
@@ -244,4 +288,5 @@ it on a page for the user.
 | `6a3913f0…` sentence three | A before, B N ring moved | Same; change kept |
 | `4a13ec8a…` sentence three | A nasals ×3, B ×2, C ×1 | **B slightly better; applied** |
 | `04992187…` three new voices | Now, obvious, second, crazy (labelled) | **Shelf takes "sound horrible"; talkbox "kinda good"**: user likes musicality in the phrasing. Do not apply `NASAL_SHELF` |
-| `f182be96…` morning and melody | Morning: now, quieter N, stress on "mor", both. Music: now, notes, notes + wide melody, talkbox + wide melody (labelled) | Awaiting the user |
+| `f182be96…` morning and melody | Morning: now, quieter N, stress on "mor", both. Music: now, notes, notes + wide melody, talkbox + wide melody (labelled) | "Voice still goes [broken] on morning"; musicality should come from speech itself, "not randomly throwing a scale at it" |
+| `f7a095e0…` speech melody | Now, speech melody, wider, copied melody (labelled; lines 8, 6, 1) | Awaiting the user |

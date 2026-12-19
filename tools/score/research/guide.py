@@ -21,6 +21,7 @@ DUMP = str(__import__("pathlib").Path(__file__).resolve().parents[3] / "target" 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("text"); ap.add_argument("out")
     ap.add_argument("--range", type=float, default=1.0); ap.add_argument("--wav")
+    ap.add_argument("--own-timing", action="store_true", help="keep jTalk's word timing; warp the pitch onto it word by word")
     a = ap.parse_args()
     v = PiperVoice.load(f"{RESEARCH}/ref/en_US-lessac-medium.onnx", include_alignments=True)
     toks, audio, sr = [], [], 22050
@@ -55,6 +56,26 @@ def main():
     st = 12 * np.log2(f0 / np.nanmedian(f0[vflag]))
     plan = subprocess.run([DUMP, a.text, "legacy", "pitch"], capture_output=True, text=True, check=True).stdout.split()
     base = float(np.median([float(x) for x in plan[1::2]]))
+    if a.own_timing:
+        cues = subprocess.run([DUMP, a.text, "legacy", "words"], capture_output=True, text=True, check=True).stdout.split("\n")
+        cues = [tuple(map(float, c.split()[:2])) for c in cues if c.strip()]
+        assert len(cues) == len(words), (len(cues), len(words))
+        def warp(t):
+            for (s, e), (cs, ce) in zip(words, cues):
+                if t <= e:
+                    return cs + max(t - s, 0.0) / (e - s) * (ce - cs) if t >= s else None
+            return None
+        warped = [(warp(times[k]), k) for k in range(len(f0))]
+        with open(a.out, "w") as f:
+            for cs, ce in cues:
+                f.write(f"W {cs:.4f} {ce:.4f}\n")
+            last = -1.0
+            for t, k in warped[::2]:
+                if t is not None and t > last and vflag[k] and np.isfinite(st[k]):
+                    f.write(f"P {t:.4f} {base * 2 ** (a.range * st[k] / 12):.2f}\n"); last = t
+            dur = subprocess.run([DUMP, a.text, "legacy", "pitch"], capture_output=True, text=True, check=True).stdout.split()
+            f.write(f"D {float(dur[-2]) + 0.25:.4f}\n")
+        return
     with open(a.out, "w") as f:
         for s, e in words:
             f.write(f"W {s:.4f} {e:.4f}\n")

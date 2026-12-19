@@ -131,6 +131,85 @@ fn push_pitch(pitch: &mut Vec<Pitch>, time: f64, hz: f64) {
 /// up through the phrase and falls from the last, with three times the range.
 const WIDE_ARCS: bool = false;
 
+/// Experiment, off: a speech melody modelled on a natural voice's. Syllables
+/// hold level pitches; accented words rise to a peak and step down from one
+/// accent to the next; the last accent peaks early in its vowel and the
+/// statement falls to the bottom of the range through the rest of the phrase.
+/// A natural reference spans 14 semitones a line and falls 10 at the end;
+/// the legacy contour spans 3.5 and falls 1.6.
+const NATURAL_MELODY: bool = false;
+const MELODY_TOP: f64 = 8.0;
+const MELODY_MID: f64 = 1.5;
+const MELODY_BOTTOM: f64 = -7.0;
+const MELODY_DOWNSTEP: f64 = 1.5;
+const MELODY_DECLINATION: f64 = 2.5;
+
+fn append_natural_pitch(
+    pitch: &mut Vec<Pitch>,
+    phrase: Range<f64>,
+    nuclei: &[Nucleus],
+    punctuation: char,
+    hz: f64,
+) {
+    let length = (phrase.end - phrase.start).max(1e-6);
+    let lift = if punctuation == '!' { 1.5 } else { 0.0 };
+    let at = |time: f64, semitones: f64| {
+        let declination = -MELODY_DECLINATION * (time - phrase.start) / length;
+        hz * 2.0_f64.powf((semitones + declination + lift) / 12.0)
+    };
+    let nuclear = nuclei
+        .iter()
+        .rposition(|nucleus| nucleus.accent >= 1.0)
+        .or(nuclei.len().checked_sub(1));
+    let mut level = MELODY_MID - 1.5;
+    push_pitch(pitch, phrase.start, at(phrase.start, level));
+    let mut accents = 0.0;
+    for (n, nucleus) in nuclei.iter().enumerate() {
+        let end = (2.0 * nucleus.time - nucleus.start).min(phrase.end);
+        let span = end - nucleus.start;
+        if Some(n) == nuclear {
+            push_pitch(pitch, nucleus.start, at(nucleus.start, level));
+            match punctuation {
+                '?' => {
+                    // A rising question: low on the last accent, then up.
+                    let low = MELODY_MID - 2.5;
+                    push_pitch(pitch, nucleus.start + 0.5 * span, at(nucleus.start, low));
+                    push_pitch(pitch, phrase.end, at(phrase.start, MELODY_TOP + 2.0));
+                }
+                ',' | ';' | ':' | '—' => {
+                    // Continuation: an accent, a partial fall, a small rise.
+                    let peak = (MELODY_TOP - 1.0 - MELODY_DOWNSTEP * accents).max(MELODY_MID + 3.0);
+                    push_pitch(pitch, nucleus.start + 0.4 * span, at(nucleus.start, peak));
+                    let dip = phrase.end - 0.35 * (phrase.end - end).max(0.0) - 0.05;
+                    push_pitch(pitch, dip.max(end), at(dip, MELODY_MID - 1.5));
+                    push_pitch(pitch, phrase.end, at(phrase.end, MELODY_MID + 1.0));
+                }
+                _ => {
+                    // Statement: an early peak, then down to the floor.
+                    let peak = MELODY_TOP + 1.0 - 0.5 * MELODY_DOWNSTEP * accents;
+                    push_pitch(pitch, nucleus.start + 0.3 * span, at(nucleus.start, peak));
+                    push_pitch(pitch, phrase.end, at(phrase.end, MELODY_BOTTOM));
+                }
+            }
+            return;
+        }
+        if nucleus.accent >= 1.0 {
+            let peak = (MELODY_TOP - MELODY_DOWNSTEP * accents).max(MELODY_MID + 3.0);
+            push_pitch(pitch, nucleus.start, at(nucleus.start, level));
+            push_pitch(pitch, nucleus.start + 0.6 * span, at(nucleus.start, peak));
+            push_pitch(pitch, end, at(end, peak - 1.0));
+            accents += 1.0;
+            level = MELODY_MID - 0.5 * accents.min(2.0);
+        } else {
+            // Unaccented syllables hold a level pitch, like a note.
+            let note = level + 1.2 * nucleus.accent;
+            push_pitch(pitch, nucleus.start, at(nucleus.start, note));
+            push_pitch(pitch, end, at(nucleus.start, note));
+        }
+    }
+    push_pitch(pitch, phrase.end, at(phrase.end, level));
+}
+
 fn append_legacy_pitch(
     pitch: &mut Vec<Pitch>,
     phrase: Range<f64>,
@@ -138,6 +217,10 @@ fn append_legacy_pitch(
     punctuation: char,
     hz: f64,
 ) {
+    if NATURAL_MELODY {
+        append_natural_pitch(pitch, phrase, nuclei, punctuation, hz);
+        return;
+    }
     let excited = if punctuation == '!' { 1.10 } else { 1.0 };
     let length = (phrase.end - phrase.start).max(1e-6);
     let baseline = |time: f64| hz * excited * (1.08 - 0.18 * (time - phrase.start) / length);

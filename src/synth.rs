@@ -636,6 +636,12 @@ const TALKBOX: f64 = 0.0;
 /// Experiment, off: how far dialogue pitch snaps to the talkbox's scale with
 /// the normal voice source (1 = onto the notes).
 const PITCH_SNAP: f64 = 0.0;
+/// Experiment, off: dialogue loudness follows pitch, in dB per semitone from
+/// the voice's speaking pitch, so a falling ending also fades.
+const MELODY_LOUDNESS: f64 = 0.0;
+/// Experiment, off: fade time of the last phone before a pause (legacy 14 ms;
+/// a natural voice takes about 200 ms from the last syllable peak to −25 dB).
+const FINAL_RELEASE: f64 = 0.0;
 
 fn poly_blep(phase: f64, step: f64) -> f64 {
     if phase < step {
@@ -1288,7 +1294,11 @@ fn render_voiced(
             };
 
             let attack = smooth(elapsed / 0.010_f64.min(duration * 0.27));
-            let release = smooth(remaining / 0.014_f64.min(duration * 0.27));
+            let release = if FINAL_RELEASE > 0.0 && !singing && next.is_none() {
+                smooth(remaining / FINAL_RELEASE.min(duration * 0.8))
+            } else {
+                smooth(remaining / 0.014_f64.min(duration * 0.27))
+            };
             let mut voicing = shape.voice;
             if shape.voice > 0.0 {
                 // Share the same midpoint at neighbouring voiced boundaries.
@@ -1567,6 +1577,11 @@ fn render_voiced(
             let mut value = (TRACT_GAIN * tract_out * tract_opening * oral_exit + closure_voice)
                 * edge
                 + consonant_gain * noise;
+            if MELODY_LOUDNESS > 0.0 && !singing && !whisper && smoothed_hz > 0.0 {
+                // Louder when higher: pitch and loudness rise and fall together.
+                let semitones = 12.0 * (smoothed_hz / voice.speech_hz).log2();
+                value *= 10.0_f64.powf(MELODY_LOUDNESS * semitones.clamp(-12.0, 12.0) / 20.0);
+            }
             if let Some(performance) = performance {
                 let db = performance.dynamic_db(time, &mut dynamic_index);
                 value *= 10.0_f64.powf((3.2 * stress + db) / 20.0);
