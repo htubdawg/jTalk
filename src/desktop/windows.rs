@@ -8,8 +8,8 @@ use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::thread;
 
 use jtalk::{
-    Pronunciations, SongLine, SongOptions, Voice, plan_song, plan_speech, render, render_singing,
-    song_lines, write_wav,
+    Pronunciations, RenderInput, RenderOptions, SongLine, SongOptions, Voice, plan_song,
+    plan_speech, render_singing, render_with_options, song_lines, write_wav,
 };
 use windows_sys::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{
@@ -471,6 +471,8 @@ impl App {
             speech_hz: f64::from(self.pitch.position()),
             formant_scale: f64::from(self.formant.position()) / 100.0,
             breath: f64::from(self.breath.position()) / 100.0,
+            // Steady pitch, as chosen in listening tests.
+            jitter_cents: 0.0,
             ..preset
         };
         if unsafe { SetTimer(window, RENDER_TIMER, 40, None) } == 0 {
@@ -574,7 +576,16 @@ fn render_wav(input: Input, voice: Voice) -> jtalk::Result<Vec<u8>> {
     let audio = match input {
         Input::Dialogue { text, speed } => {
             let plan = plan_speech(&text, voice, speed, &pronunciations)?;
-            render(&plan, voice, SAMPLE_RATE)?
+            // Oversampling keeps the glottal pulse and noise free of aliasing.
+            render_with_options(
+                RenderInput::Speech(&plan),
+                voice,
+                SAMPLE_RATE,
+                RenderOptions {
+                    oversample: true,
+                    ..RenderOptions::default()
+                },
+            )?
         }
         Input::Score { path, options } => {
             let plan = plan_song(path, &options, &pronunciations)?;

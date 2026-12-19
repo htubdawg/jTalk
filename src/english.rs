@@ -325,6 +325,15 @@ pub(crate) fn distribute(plan: &mut Plan, sounds: &[Sound], start: f64, end: f64
     }
 }
 
+/// Experiment, off: a stronger English rhythm. Stressed vowels of content
+/// words last longer and unaccented words are compressed.
+const STRONG_RHYTHM: bool = false;
+/// Experiment, off: shorter punctuation pauses.
+const SHORT_PAUSES: bool = false;
+/// Experiment, off: phrase-final lengthening lands on the last stressed
+/// vowel, so "morning" stretches "mor" rather than "-ning".
+const FINAL_STRESS_LENGTHENING: bool = false;
+
 /// Short words that are normally unaccented in running speech.
 const FUNCTION_WORDS: &[&str] = &[
     "a", "am", "an", "and", "are", "as", "at", "be", "been", "but", "by", "can", "could", "did",
@@ -377,10 +386,33 @@ fn add_phrase(
         };
         let final_word = i + 1 == phrase.len();
         let last_nucleus = sounds.iter().rposition(|sound| sound.is_nucleus());
+        let last_stressed = sounds
+            .iter()
+            .rposition(|sound| sound.is_nucleus() && sound.stress == 1)
+            .filter(|_| FINAL_STRESS_LENGTHENING);
         let mut cursor = start;
         for (j, &sound) in sounds.iter().enumerate() {
-            let mut factor = if function { 0.85 } else { 1.0 };
-            if final_word && let Some(last) = last_nucleus {
+            let mut factor = if function {
+                if STRONG_RHYTHM { 0.62 } else { 0.85 }
+            } else if STRONG_RHYTHM && sound.is_nucleus() {
+                if sound.stress == 1 { 1.3 } else { 0.8 }
+            } else {
+                1.0
+            };
+            if final_word
+                && let (Some(last), Some(stressed)) = (last_nucleus, last_stressed)
+                && stressed < last
+            {
+                factor *= if j == stressed {
+                    1.35
+                } else if j == last {
+                    0.9
+                } else if j > last {
+                    1.2
+                } else {
+                    1.0
+                };
+            } else if final_word && let Some(last) = last_nucleus {
                 factor *= match j.cmp(&last) {
                     std::cmp::Ordering::Equal => 1.35,
                     std::cmp::Ordering::Greater => 1.2,
@@ -399,6 +431,7 @@ fn add_phrase(
                     time: (cursor + end) * 0.5,
                     accent: accent * emphasis,
                     word_index: i,
+                    function,
                 });
             }
             plan.phones.push(Phone {
@@ -426,6 +459,8 @@ fn add_phrase(
         prosody,
     );
     plan.duration += match boundary.punctuation {
+        '.' | '?' | '!' if SHORT_PAUSES => 0.08,
+        ',' | ';' | ':' | '—' if SHORT_PAUSES => 0.03,
         '.' | '?' | '!' => 0.20,
         ',' | ';' | ':' | '—' => 0.11,
         _ => 0.0,

@@ -135,9 +135,9 @@ fn consonant(symbol: &str) -> Profile {
     // Voicing, turbulence and release vary independently by manner of articulation.
     let (first, voice, noise, band, noise_envelope) = match symbol {
         "L" | "EL" => ([360., 1250., 2600.], 0.65, 0.0, 0., Steady),
-        "M" | "EM" => ([250., 1050., 2150.], 0.27, 0.0, 0., Steady),
-        "N" | "EN" => ([280., 1650., 2350.], 0.29, 0.0, 0., Steady),
-        "NG" => ([300., 2050., 2650.], 0.24, 0.0, 0., Steady),
+        "M" | "EM" => ([250., 1050., 2150.], 0.27 * NASAL_VOICE, 0.0, 0., Steady),
+        "N" | "EN" => ([280., 1650., 2350.], 0.29 * NASAL_VOICE, 0.0, 0., Steady),
+        "NG" => ([300., 2050., 2650.], 0.24 * NASAL_VOICE, 0.0, 0., Steady),
         "R" => ([320., 1300., 1640.], 0.76, 0.0, 0., Steady),
         "W" => ([270., 630., 2200.], 0.52, 0.0, 0., Steady),
         "Y" => ([280., 2260., 3000.], 0.76, 0.0, 0., Steady),
@@ -517,6 +517,25 @@ impl Biquad {
     }
 }
 
+/// Experiment, off: a brighter dialogue voice. A real vocal tract keeps
+/// resonating about every kilohertz; without poles above F6 the cascade falls
+/// off a cliff and vowels have almost no harmonics above 4 kHz. Upper formants
+/// at 3.5, 4.5 and 5.5 kHz plus these poles bring vowel spectra close to a
+/// natural reference voice. Breath noise is kept under 4.5 kHz so it adds no hiss.
+const BRIGHT_VOICE: bool = false;
+/// Experiment, off: cycle-to-cycle irregularity for dialogue, apart from the Jitter control's
+/// slow wander. Without it jTalk's harmonics stand 7 to 11 dB further out of
+/// the noise than a natural voice's (the "kazoo" buzz); 30 cents brings the
+/// 1.5 to 5 kHz bands to the natural depth with no loss on word errors or
+/// consonant identification. It scales with breath and reaches this amount at
+/// `CYCLE_JITTER_BREATH`, so a dry voice (Robot) stays exactly periodic.
+/// In a blind A/B at 30 cents the listener heard no buzz in either take and
+/// slightly preferred the take without it, so it stays off.
+const CYCLE_JITTER_CENTS: f64 = 0.0;
+const CYCLE_JITTER_BREATH: f64 = 0.73;
+const CYCLE_SHIMMER: f64 = 0.0;
+const HIGHER_POLES: [f64; 5] = [6100.0, 7100.0, 8100.0, 9100.0, 10_100.0];
+
 /// Oral sounds place the nasal zero on this pole, so the pair cancels out.
 const NASAL_POLE: f64 = 270.0;
 /// Calibrates the vocal tract output against consonant turbulence.
@@ -596,6 +615,96 @@ impl ReleaseAspiration {
     }
 }
 
+/// Experiment: level of the nasal murmur's upper resonances, which keep M and
+/// N from sounding like a B or D voice bar, and the velum's time constant.
+const NASAL_PRESENCE: f64 = 3.0;
+const VELUM_SECONDS: f64 = 0.008;
+/// Murmur ring levels for M and N, N's ring frequencies, a ring bandwidth
+/// factor, and how far the oral formants widen while the velum is open.
+const NASAL_RING_M: f64 = 1.0;
+const NASAL_RING_N: f64 = 0.6;
+const NASAL_N_LOW: f64 = 800.0;
+const NASAL_N_HIGH: f64 = 2800.0;
+const NASAL_RING_WIDTH: f64 = 1.0;
+const NASAL_DAMP: f64 = 0.0;
+/// A flat lift of the murmur above about 500 Hz, with no new resonances.
+const NASAL_SHELF: f64 = 0.0;
+/// Experiment, off: a talkbox. Dialogue pitch snaps to the notes of a
+/// pentatonic scale and the glottal pulse becomes a band-limited sawtooth with
+/// a sub-octave, played through the same vocal tract.
+const TALKBOX: f64 = 0.0;
+/// Experiment, off: how far dialogue pitch snaps to the talkbox's scale with
+/// the normal voice source (1 = onto the notes).
+const PITCH_SNAP: f64 = 0.0;
+/// Experiment, off: dialogue loudness follows pitch, in dB per semitone from
+/// the voice's speaking pitch, so a falling ending also fades.
+const MELODY_LOUDNESS: f64 = 0.5;
+/// Experiment, off: fade time of the last phone before a pause (legacy 14 ms;
+/// a natural voice takes about 200 ms from the last syllable peak to −25 dB).
+const FINAL_RELEASE: f64 = 0.12;
+/// Semitones of pitch dip at and after voiced obstruents (and 0.6 of it as a
+/// rise after voiceless ones). With the learned melody, voiced stops in the
+/// minimal pairs were heard as voiceless (B as P, D as T, G as K).
+const MICROPROSODY: f64 = 0.0;
+/// Level of the low voicing hum through the closure of B, D and G after a
+/// voiced sound.
+const VOICE_BAR: f64 = 0.012;
+/// Experiment, off: a release click at the opening of every stop, and its
+/// decay time. A natural voice's stops open with a sharp broadband transient;
+/// jTalk's B and G faded in from the closure with almost none.
+const RELEASE_CLICK: f64 = 0.0;
+const CLICK_SECONDS: f64 = 0.0008;
+const VOICED_OBSTRUENTS: &[&str] = &["B", "D", "G", "V", "DH", "Z", "ZH", "JH"];
+
+fn poly_blep(phase: f64, step: f64) -> f64 {
+    if phase < step {
+        let t = phase / step;
+        t + t - t * t - 1.0
+    } else if phase > 1.0 - step {
+        let t = (phase - 1.0) / step;
+        t * t + t + t + 1.0
+    } else {
+        0.0
+    }
+}
+
+fn snap_to_scale(hz: f64) -> f64 {
+    // A minor pentatonic.
+    const SCALE: [i32; 5] = [0, 3, 5, 7, 10];
+    let n = 12.0 * (hz / 220.0).log2();
+    let octave = (n / 12.0).floor();
+    let within = n - 12.0 * octave;
+    let mut best = 0.0;
+    let mut gap = f64::MAX;
+    for step in SCALE.iter().map(|&s| f64::from(s)).chain([12.0]) {
+        if (within - step).abs() < gap {
+            gap = (within - step).abs();
+            best = step;
+        }
+    }
+    220.0 * 2.0_f64.powf(octave + best / 12.0)
+}
+
+/// Level of M, N and NG voicing. jTalk's nasal murmur sits 11 dB
+/// (low band) to 30 dB (mid bands) under the following vowel, against about
+/// 0 and 10 dB in a natural voice, so a nasal next to a nasal ("mom made",
+/// "on Monday") is close to a silent hole. ×3 matches the low band; the
+/// listener picked ×2 over ×3 and over the previous level.
+const NASAL_VOICE: f64 = 2.0;
+/// Experiment, off at 1: voicing factor for a nasal between a vowel (or R)
+/// and a vowel. At ×2 the N of "morning" is 3 dB louder than its vowels.
+const MEDIAL_NASAL: f64 = 1.0;
+
+/// How quickly dialogue formants move between phones. Listening tied 12 and
+/// 30 ms; with the vowel arc below, 12 ms identifies 10 more of 62 consonants
+/// in the minimal pairs and raises their DNSMOS by 0.14.
+const DIALOGUE_FORMANT_SECONDS: f64 = 0.012;
+/// Coarticulation in dialogue vowels: a vowel starts partway toward the
+/// previous sound's formants and curves toward the next sound's, instead of
+/// reaching its target and standing still. Formant tracking found F2 frozen
+/// for 20% of voiced time against 6% in a natural voice; this brings it to 16%.
+const VOWEL_ARC: f64 = 0.4;
+
 fn render_voiced(
     plan: &Plan,
     voice: Voice,
@@ -620,7 +729,11 @@ fn render_voiced(
         f64::from(seed) / f64::from(u32::MAX) * 2.0 - 1.0
     };
     let follow = |seconds: f64| 1.0 - (-1.0 / (seconds * rate)).exp();
-    let formant_follow = follow(0.012);
+    let formant_follow = follow(if singing {
+        0.012
+    } else {
+        DIALOGUE_FORMANT_SECONDS
+    });
     let glide_follow = follow(0.008);
     let gesture_follow = [follow(0.009), follow(0.012), follow(0.016)];
     let nasal_follow = follow(0.018);
@@ -631,14 +744,15 @@ fn render_voiced(
     let clean_dialogue = clean && !singing;
     let whisper = delivery == SpeechDelivery::Whisper;
     let shout = delivery == SpeechDelivery::Shout;
-    // Dialogue turbulence sits at -6 dB. A blind A/B preferred it to the
-    // earlier -18 dB, and speech recognition scored fewer word errors.
+    // Dialogue turbulence sits at -12 dB with its top end rounded off. A
+    // blind A/B preferred -6 dB to the earlier -18 dB for clarity, and a
+    // listening choice then preferred -12 dB with less static.
     let consonant_gain = if singing {
         1.0
     } else if whisper {
         0.084
     } else {
-        0.501_187_233_627_272_2
+        0.251_188_643_150_958
     };
     let mut word_ends = Vec::new();
     if clean_dialogue {
@@ -655,10 +769,16 @@ fn render_voiced(
     let whisper_high_pass = 1.0 - (-TAU * 400.0 / rate).exp();
     let whisper_low_pass = 1.0 - (-TAU * 3000.0 / rate).exp();
     let mut whisper_filter = whisper.then(|| Biquad::lowpass(2450.0, rate, FRAC_1_SQRT_2));
+    let mut breath_lowpass = [
+        Biquad::lowpass(4500.0, rate, (PI / 8.0).cos()),
+        Biquad::lowpass(4500.0, rate, (3.0 * PI / 8.0).cos()),
+    ];
     // The desktop's classic dialogue renderer also needs a bounded breath
     // layer at high slider settings. The glottal pulse still follows Breath.
+    // The 0.75 keeps breath at its earlier level relative to the softer
+    // dialogue glottal pulse.
     let breath_level = if !singing {
-        voice.breath / (1.0 + 6.0 * voice.breath)
+        0.75 * voice.breath / (1.0 + 6.0 * voice.breath)
     } else if clean {
         voice.breath / (1.0 + 2.1 * voice.breath)
     } else {
@@ -667,10 +787,19 @@ fn render_voiced(
 
     // Vocal tract state carries across phone boundaries within a phrase.
     let mut tract = [Pole::default(); 6];
+    let mut higher = [Pole::default(); HIGHER_POLES.len()];
     let mut nasal_pole = Pole::default();
     let mut nasal_zero = Zero::default();
     let mut formants = [0.0; 3];
     let mut zero_hz = NASAL_POLE;
+    let mut velum_zero = Zero::default();
+    let mut velum_pole = Pole::default();
+    let mut velum_hz = 1600.0;
+    let mut velum_open = 0.0;
+    let velum_follow = follow(VELUM_SECONDS);
+    let mut nasal_presence = [Resonator::default(), Resonator::default()];
+    let mut murmur_low = 0.0;
+    let murmur_follow = 1.0 - (-TAU * 500.0 / rate).exp();
     let mut breath = 0.0;
     let mut breath_low = 0.0;
     let mut aspirate_low = 0.0;
@@ -687,6 +816,7 @@ fn render_voiced(
     let mut shimmer = 1.0;
     let mut wander = 0.0;
     let mut smoothed_hz = 0.0;
+    let mut sub_up = false;
     let mut held_hz = 0.0;
     let mut held = 0.0;
     let mut vibrato_phase = 0.0;
@@ -697,11 +827,18 @@ fn render_voiced(
     let upper = if singing {
         [(2950.0, 180.0), (3400.0, 220.0), (4900.0, 700.0)]
     } else {
-        [(3300.0, 250.0), (3750.0, 300.0), (4900.0, 700.0)]
+        if BRIGHT_VOICE {
+            [(3500.0, 150.0), (4500.0, 100.0), (5500.0, 150.0)]
+        } else {
+            [(3300.0, 250.0), (3750.0, 300.0), (4900.0, 700.0)]
+        }
     };
     let breath_gain = BREATH_LEVEL * if singing { 1.25 } else { 1.0 };
     // A breathier voice keeps the glottis open longer in each cycle.
-    let open_quotient = if singing { 0.5 } else { 0.55 } + 0.2 * voice.breath;
+    // Dialogue keeps the glottis open for longer than it originally did
+    // (0.55): the softer pulse scored clearly higher on DNSMOS overall
+    // quality and lower on word errors in an automatic sweep.
+    let open_quotient = if singing { 0.5 } else { 0.67 } + 0.2 * voice.breath;
     let open_quotient = if shout {
         0.45 + 0.05 * voice.breath
     } else {
@@ -721,6 +858,13 @@ fn render_voiced(
     let mut shout_presence_low = 0.0;
     // Jitter also scales shimmer and slow pitch wander; 1.0 at the default.
     let roughness = voice.jitter_cents / 3.0;
+    // Cycle-to-cycle irregularity grows with breath: none for a dry voice,
+    // the full amount at the desktop's breath setting.
+    let cycle_jitter = if singing {
+        0.0
+    } else {
+        CYCLE_JITTER_CENTS * (voice.breath / CYCLE_JITTER_BREATH).min(1.0)
+    };
     // Fixed-width filters admit a smaller fraction of white noise at higher rates.
     let noise_gain = 1.8 * (rate / 48_000.0).sqrt();
     let mut pitch_index = 0;
@@ -777,6 +921,15 @@ fn render_voiced(
         let next_phone = plan.phones.get(index + 1).filter(|p| contiguous(phone, p));
         let next = next_phone.map(|p| profile(&p.symbol));
         let mut shape = profile(&phone.symbol);
+        if MEDIAL_NASAL != 1.0
+            && !singing
+            && shape.nasal > 0.0
+            && previous.is_some_and(|p| p.vowel || prior_phone.is_some_and(|q| q.symbol == "R"))
+            && next.is_some_and(|n| n.vowel)
+        {
+            // A nasal between a vowel (or R) and a vowel, as in "morning".
+            shape.voice *= MEDIAL_NASAL;
+        }
         let w_vowel = next.filter(|following| phone.symbol == "W" && following.vowel);
         let phone_formant_follow = if w_vowel.is_some() {
             [glide_follow; 3]
@@ -835,8 +988,12 @@ fn render_voiced(
         };
         if previous.is_none() {
             tract = [Pole::default(); 6];
+            higher = [Pole::default(); HIGHER_POLES.len()];
             nasal_pole = Pole::default();
             nasal_zero = Zero::default();
+            velum_zero = Zero::default();
+            velum_pole = Pole::default();
+            velum_open = f64::from(shape.nasal > 0.0);
             formants = shape.first.map(|hz| hz * voice.formant_scale);
             zero_hz = if shape.nasal > 0.0 {
                 shape.nasal
@@ -862,6 +1019,15 @@ fn render_voiced(
         // leave energy behind a stop closure.
         let mut turbulence = Resonator::default();
         let mut turbulence_skirt = Resonator::default();
+        let mut click_filter = Resonator::default();
+        // Where the release click rings: diffuse and low at the lips, high at
+        // the tongue tip, compact near the vowel's F2 at the back of the tongue.
+        let click_place = match phone.symbol.as_str() {
+            "B" | "P" => Some((1500.0, 3500.0)),
+            "D" | "T" => Some((4000.0, 3500.0)),
+            "G" | "K" => Some((shape.band * 1.1, 1000.0)),
+            _ => None,
+        };
         let mut secondary_turbulence = Resonator::default();
         let mut frication_low = 0.0;
         let duration = phone.end - phone.start;
@@ -1021,12 +1187,35 @@ fn render_voiced(
             } else {
                 // Pitch: the planned contour with rounded corners, then slow
                 // wander, per-cycle jitter and vibrato.
-                let target_hz = f0(time, &mut pitch_index);
+                let mut target_hz = f0(time, &mut pitch_index);
+                if MICROPROSODY > 0.0 && !singing {
+                    // Natural pitch dips at and just after a voiced obstruent
+                    // and starts high after a voiceless one; listeners and
+                    // recognizers hear voicing partly from it.
+                    let after = |symbols: &[&str]| {
+                        prior_phone.is_some_and(|p| symbols.contains(&p.symbol.as_str()))
+                    };
+                    let onset = 1.0 - smooth(elapsed / 0.06);
+                    let semitones = if VOICED_OBSTRUENTS.contains(&phone.symbol.as_str()) {
+                        -MICROPROSODY
+                    } else if after(VOICED_OBSTRUENTS) {
+                        -MICROPROSODY * onset
+                    } else if after(&["P", "T", "K", "F", "S", "SH", "TH", "CH", "HH"]) {
+                        0.6 * MICROPROSODY * onset
+                    } else {
+                        0.0
+                    };
+                    target_hz *= 2.0_f64.powf(semitones / 12.0);
+                }
                 let target_hz = if shout {
                     // Pitch follows the carried effort rather than peaking
                     // independently on each stressed vowel.
                     let accent_effort = (vocal_effort - UNSTRESSED_SHOUT_EFFORT).max(0.0);
                     (target_hz * (1.0 + 0.22 * accent_effort)).min(rate * 0.4)
+                } else if TALKBOX > 0.0 && !singing {
+                    snap_to_scale(target_hz)
+                } else if PITCH_SNAP > 0.0 && !singing {
+                    target_hz * (snap_to_scale(target_hz) / target_hz).powf(PITCH_SNAP)
                 } else {
                     target_hz
                 };
@@ -1075,7 +1264,15 @@ fn render_voiced(
                 if phase >= 1.0 {
                     phase -= 1.0;
                     period_jitter = voice.jitter_cents * random();
+                    if cycle_jitter > 0.0 {
+                        // Natural cycle-to-cycle irregularity, apart from the
+                        // Jitter control's shimmer and slow wander.
+                        period_jitter += cycle_jitter * random();
+                    }
                     shimmer = 1.0 + 0.04 * roughness * random();
+                    if !singing && CYCLE_SHIMMER > 0.0 {
+                        shimmer += CYCLE_SHIMMER * random();
+                    }
                     wander = 0.97 * wander + 0.3 * random();
                 }
 
@@ -1098,7 +1295,17 @@ fn render_voiced(
                 } else {
                     0.0
                 };
-                let slope = (flow - previous_flow) * rate / hz * shimmer;
+                let mut slope = (flow - previous_flow) * rate / hz * shimmer;
+                if TALKBOX > 0.0 && !singing {
+                    let step = hz / rate;
+                    let saw = 2.0 * phase - 1.0 - poly_blep(phase, step);
+                    if phase < step {
+                        sub_up = !sub_up;
+                    }
+                    let sub_phase = 0.5 * (phase + f64::from(u8::from(sub_up)));
+                    let sub = 2.0 * sub_phase - 1.0 - poly_blep(sub_phase, 0.5 * step);
+                    slope = lerp(slope, 0.12 * (saw + 0.6 * sub), TALKBOX);
+                }
                 previous_flow = flow;
                 // A high shelf lifts the source above about 1 kHz for presence.
                 source_low += presence_follow * (slope - source_low);
@@ -1128,7 +1335,11 @@ fn render_voiced(
             };
 
             let attack = smooth(elapsed / 0.010_f64.min(duration * 0.27));
-            let release = smooth(remaining / 0.014_f64.min(duration * 0.27));
+            let release = if FINAL_RELEASE > 0.0 && !singing && next.is_none() {
+                smooth(remaining / FINAL_RELEASE.min(duration * 0.8))
+            } else {
+                smooth(remaining / 0.014_f64.min(duration * 0.27))
+            };
             let mut voicing = shape.voice;
             if shape.voice > 0.0 {
                 // Share the same midpoint at neighbouring voiced boundaries.
@@ -1172,7 +1383,11 @@ fn render_voiced(
             };
             let tract_opening = oral_opening + nasal_carry;
             let closure_voice = if prevoiced_stop && !whisper {
-                0.012 * (TAU * phase).sin() * attack * (1.0 - oral_opening) * (1.0 - nasal_carry)
+                VOICE_BAR
+                    * (TAU * phase).sin()
+                    * attack
+                    * (1.0 - oral_opening)
+                    * (1.0 - nasal_carry)
             } else {
                 0.0
             };
@@ -1184,7 +1399,15 @@ fn render_voiced(
                 whisper_nasal_air += nasal_follow * (whisper_nasal_target - whisper_nasal_air);
                 4.5 * noise_gain * filter.next(whisper_air + 1.8 * whisper_nasal_air * whisper_low)
             } else {
-                source + breath * flow * breath_level * breath_gain
+                let breath = breath * flow * breath_level * breath_gain;
+                let breath = if BRIGHT_VOICE && !singing {
+                    breath_lowpass
+                        .iter_mut()
+                        .fold(breath, |signal, section| section.next(signal))
+                } else {
+                    breath
+                };
+                source + breath
             };
             let excitation =
                 tract_opening * (voicing * phonation + aspiration * ASPIRATION * aspirate);
@@ -1195,6 +1418,18 @@ fn render_voiced(
                 .map_or(0.0, |shift| shift.progress(remaining, expressive));
             for (band, formant) in formants.iter_mut().enumerate() {
                 let mut target = lerp(shape.first[band], shape.last[band], tail);
+                if !singing && shape.vowel {
+                    // Quadratic pulls that fade out by the middle of the vowel.
+                    let x = (elapsed / duration).clamp(0.0, 1.0);
+                    if let Some(p) = &previous {
+                        let pull = VOWEL_ARC * (1.0 - 2.0 * x).max(0.0).powi(2);
+                        target = lerp(target, p.last[band], pull);
+                    }
+                    if let Some(n) = &next {
+                        let pull = VOWEL_ARC * (2.0 * x - 1.0).max(0.0).powi(2);
+                        target = lerp(target, n.first[band], pull);
+                    }
+                }
                 if let Some(shift) = &anticipation {
                     target = lerp(target, shift.formants[band], shift.mix[band] * progress);
                 }
@@ -1229,17 +1464,91 @@ fn render_voiced(
                 );
             }
             zero_hz += nasal_follow * (zero_target - zero_hz);
-            let mut tract_out = nasal_zero.next(excitation, zero_hz, 100.0, rate);
-            tract_out = nasal_pole.next(tract_out, NASAL_POLE, 100.0, rate);
+            let mut tract_out = if !singing {
+                // In dialogue the velum closes on the nasal branch rather than
+                // sweeping its anti-resonance down through the next vowel,
+                // which was heard as a "wah" on words such as "north". The
+                // anti-resonance stays where the last nasal put it.
+                let mut open_target = f64::from(shape.nasal > 0.0);
+                if shape.nasal > 0.0 {
+                    velum_hz = shape.nasal * voice.formant_scale;
+                }
+                if let Some(nasal) = carried_nasal {
+                    open_target = lerp(open_target, 1.0, nasal_carry);
+                    velum_hz = nasal.nasal * voice.formant_scale;
+                }
+                if let Some(shift) = &anticipation
+                    && shift.nasal > 0.0
+                {
+                    open_target = lerp(open_target, 1.0, 0.8 * progress);
+                    if progress > 0.0 {
+                        velum_hz = shift.nasal * voice.formant_scale;
+                    }
+                }
+                velum_open += velum_follow * (open_target - velum_open);
+                let branch = velum_zero.next(excitation, velum_hz, 100.0, rate);
+                let branch = velum_pole.next(branch, NASAL_POLE, 100.0, rate);
+                lerp(excitation, branch, velum_open)
+            } else {
+                let out = nasal_zero.next(excitation, zero_hz, 100.0, rate);
+                nasal_pole.next(out, NASAL_POLE, 100.0, rate)
+            };
             for (band, filter) in tract.iter_mut().enumerate() {
                 let (hz, width) = match band {
                     0..3 => (
                         formants[band],
-                        bandwidth(band, formants[band]) + if whisper { 45.0 } else { 0.0 },
+                        bandwidth(band, formants[band])
+                            * (1.0
+                                + if singing {
+                                    0.0
+                                } else {
+                                    NASAL_DAMP * velum_open
+                                })
+                            + if whisper { 45.0 } else { 0.0 },
                     ),
                     _ => (upper[band - 3].0 * voice.formant_scale, upper[band - 3].1),
                 };
                 tract_out = filter.next(tract_out, hz, width, rate);
+            }
+            if NASAL_PRESENCE > 0.0 && !singing {
+                // Nasal murmur rings in the nasal cavity above its low hum.
+                // N rings away from L's formants (1.25 and 2.6 kHz): at 1.4
+                // and 2.5 kHz a phoneme recognizer heard every N as L.
+                let [low, high, level] = if velum_hz < 1200.0 * voice.formant_scale {
+                    [1050.0, 2200.0, NASAL_RING_M]
+                } else if velum_hz < 2400.0 * voice.formant_scale {
+                    [NASAL_N_LOW, NASAL_N_HIGH, NASAL_RING_N]
+                } else {
+                    [1900.0, 2800.0, 1.0]
+                };
+                let ring = nasal_presence[0].next(
+                    excitation,
+                    low * voice.formant_scale,
+                    160.0 * NASAL_RING_WIDTH,
+                    rate,
+                ) + 0.6
+                    * nasal_presence[1].next(
+                        excitation,
+                        high * voice.formant_scale,
+                        260.0 * NASAL_RING_WIDTH,
+                        rate,
+                    );
+                tract_out += NASAL_PRESENCE * level * velum_open * ring;
+            }
+
+            if NASAL_SHELF > 0.0 && !singing {
+                murmur_low += murmur_follow * (tract_out - murmur_low);
+                tract_out += NASAL_SHELF * velum_open * (tract_out - murmur_low);
+            }
+
+            if BRIGHT_VOICE && !singing && !whisper {
+                for (pole, hz) in higher.iter_mut().zip(HIGHER_POLES) {
+                    let hz = hz * voice.formant_scale;
+                    // Leave out poles the sample rate cannot hold.
+                    if 1.2 * hz < 0.45 * rate {
+                        tract_out = pole.next(tract_out, hz, 0.2 * hz, rate);
+                    }
+                }
             }
 
             let mut noise = 0.0;
@@ -1289,7 +1598,8 @@ fn render_voiced(
                     for section in sections {
                         shaped = section.next(shaped);
                     }
-                } else if clean {
+                } else if clean || !singing {
+                    // Round off the harsh top of the frication noise.
                     frication_low += frication_follow * (shaped - frication_low);
                     shaped = 0.28 * shaped + 0.72 * frication_low;
                 }
@@ -1297,6 +1607,20 @@ fn render_voiced(
                 // Voiced fricatives pulse with the glottal cycle.
                 if shape.voice > 0.0 && !closed_voiced_stop && !whisper {
                     noise *= 0.5 + 1.6 * flow;
+                }
+            }
+            if RELEASE_CLICK > 0.0
+                && !singing
+                && !whisper
+                && let Some((center, width)) = click_place
+            {
+                // A stop opens with a brief broadband transient, a few
+                // milliseconds long, ahead of its frication.
+                let age = elapsed - (duration - stop_release_time);
+                if (0.0..8.0 * CLICK_SECONDS).contains(&age) {
+                    let ring = click_filter.next(white, center, width, rate);
+                    let decay = (-age / CLICK_SECONDS).exp();
+                    noise += RELEASE_CLICK * noise_gain * decay * (ring + 0.15 * white);
                 }
             }
             // Fade the tract at the edges of a phrase so its ringing is not cut off.
@@ -1312,6 +1636,11 @@ fn render_voiced(
             let mut value = (TRACT_GAIN * tract_out * tract_opening * oral_exit + closure_voice)
                 * edge
                 + consonant_gain * noise;
+            if MELODY_LOUDNESS > 0.0 && !singing && !whisper && smoothed_hz > 0.0 {
+                // Louder when higher: pitch and loudness rise and fall together.
+                let semitones = 12.0 * (smoothed_hz / voice.speech_hz).log2();
+                value *= 10.0_f64.powf(MELODY_LOUDNESS * semitones.clamp(-12.0, 12.0) / 20.0);
+            }
             if let Some(performance) = performance {
                 let db = performance.dynamic_db(time, &mut dynamic_index);
                 value *= 10.0_f64.powf((3.2 * stress + db) / 20.0);

@@ -290,3 +290,14 @@ and the sentences were preferred without the change. DNSMOS also fell on
 one of those sentences. The renderer is back to the earlier stop treatment.
 Next attempts should change one cue at a time and check whole sentences
 by ear, not only minimal pairs.
+
+## Softer static (December 2026)
+
+After listening feedback about harsh static, the hiss was traced to
+consonant turbulence rather than the breath layer: inside vowels the
+4–8 kHz band stays near −58 dB at any Breath setting. A pick-one page
+offered the current voice, a short room tail, softer static and both.
+The listener heard little difference and chose softer static. Dialogue
+turbulence is now −12 dB and frication is rounded off above its band in
+all dialogue, as clean dialogue already did. Whole-line 4–8 kHz energy
+fell from about −39 to −47 dB at the desktop's 73% breath.
