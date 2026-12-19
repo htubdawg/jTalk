@@ -91,7 +91,8 @@ Desktop settings; "pairs" means `--group pairs --group stops` (34 cases).
 
 ## Suggested next steps
 
-1. Wait for the user's verdict on the jitter before/after page. If they
+1. Wait for the user's verdict on the jitter before/after page
+   (artifact `cd87d13e-c4fa-4a1f-aabc-e1c4a5581dcd`, A = before, B = after). If they
    hear it as rough or "gravelly", try 20 cents.
 2. The low band is the remaining buzz gap. Ideas not yet tried: jitter that
    scales up for low harmonics only is impossible (jitter is per period), so
