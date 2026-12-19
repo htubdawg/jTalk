@@ -1,0 +1,122 @@
+# Handoff: improving the jTalk dialogue voice
+
+Branch: `claude-branch-one`, started from `gpt-branch-one` (44334c4). Everything
+below is committed and pushed there.
+
+## Working with the user
+
+* The user listens to the **desktop app** voice and does not want to analyse
+  anything. Do not ask descriptive questions ("which word sounds off?").
+* Listening rounds are nearly used up. The user said most rounds "sound
+  identical or worse" and asked us to "figure it out yourself". Work from
+  measurements. Only send audio when a change is large and measured, and then
+  a single two-clip page, never a long series of rounds.
+* What the user wants: keep the robotic character, but remove the **"harsh
+  static"**, the **"choppy flow through sentences"**, and now explicitly the
+  **"horrible broken kazoo buzzing"**.
+* Pick-one pages: `tools/score/choices.py` (renders, LUFS match, shuffled
+  letters, `key.json`). They are created as private artifacts with
+  `publish_files`.
+
+## What is now the default (dialogue only, singing untouched)
+
+| Change | Where | Evidence |
+| --- | --- | --- |
+| Consonant turbulence −12 dB, rounded frication | `consonant_gain`, frication smoothing | User picked "less static" |
+| Desktop: jitter 0, oversampling | `src/desktop/windows.rs` | User picked "steady" |
+| Nasal release at the velum (no zero sweep) | `velum_*` in `render_voiced` | User picked it; removed the wah on "north" |
+| Formant transitions 30 ms | `DIALOGUE_FORMANT_SECONDS` | Tied with 12 ms; kept |
+| Nasal murmur ring (×3) | `NASAL_PRESENCE` | Tied; Whisper now hears "on Monday" |
+| Open quotient 0.55 → 0.67, breath ×0.75 | `open_quotient`, `breath_level` | DNSMOS 2.77 → 2.87 on 12 lines, WER down |
+
+## Switched-off experiments in `src/synth.rs`
+
+* `BRIGHT_VOICE`: F4 to F6 at 3.5/4.5/5.5 kHz with narrow bandwidths, five
+  higher poles (6.1 to 10.1 kHz), breath noise kept under 4.5 kHz. Brings the
+  vowel spectrum close to the reference (band error 87 → 18 dB). Costs Whisper
+  confidence on the minimal pairs (0.645 → 0.571). The user heard it as a
+  "broken kazoo": brightening exposes the buzz below.
+* `CYCLE_JITTER_CENTS`, `CYCLE_SHIMMER`: cycle-to-cycle irregularity for
+  dialogue only, separate from the Jitter control (which also drives shimmer
+  and slow wander, the probable cause of the earlier "wah").
+
+## The key finding: the buzz is measurable
+
+`tools/score/research/buzz.py` measures harmonic peak-to-valley depth per band
+on voiced frames. High depth means a too-perfect pulse train, which is the kazoo.
+
+| Band | 0.5–1.5k | 1.5–2.5k | 2.5–3.5k | 3.5–5k |
+| --- | ---: | ---: | ---: | ---: |
+| Reference (Piper lessac) | 16.0 | 6.6 | 3.7 | 2.2 |
+| jTalk now | 26.5 | 15.7 | 10.7 | 7.2 |
+| `CYCLE_JITTER_CENTS` 30 | 20.2 | 9.1 | 4.7 | 3.0 |
+| `CYCLE_JITTER_CENTS` 40 | 17.9 | 6.4 | 2.3 | 2.1 |
+
+DNSMOS and WER on the 12 tuning lines (desktop settings):
+
+| Setting | OVRL | WER | Word prob |
+| --- | ---: | ---: | ---: |
+| Off | 2.874 | 0.057 | 0.885 |
+| 20 cents | 2.873 | 0.062 | 0.885 |
+| 30 cents | 2.876 | 0.069 | 0.878 |
+| 40 cents | 2.845 | 0.053 | 0.884 |
+| 30 cents + shimmer 0.08 | 2.840 | 0.062 | 0.881 |
+
+## Suggested next steps
+
+1. Turn on `CYCLE_JITTER_CENTS` at about 30 and check the minimal pairs
+   (`score.py run --desktop --group pairs --group stops`; mean word prob
+   baseline 0.645).
+2. With the buzz reduced, retry `BRIGHT_VOICE`. Try wider F4 to F6 bandwidths
+   than 150/100/150 Hz, because narrow peaks ring like a kazoo. Then recheck
+   word prob on the pairs.
+3. The low band (0.5–1.5 kHz) is still about 2–4 dB too harmonic. Jitter
+   barely touches low harmonics; pitch-synchronous aspiration noise is the
+   natural remedy there. Keep it under 4.5 kHz, because broadband noise was
+   measured to hurt Whisper (hiss).
+4. When something is clearly better, apply it, then send the user **one**
+   before/after page.
+
+## Things that measured as no effect (do not retry blindly)
+
+Source presence shelf, F1–F3 bandwidth scale, F4–F6 bandwidths alone, pulse
+skew, rounded closure (worse), formant time 12–50 ms, nasal ring level,
+consonant level ×0.5–1.6, extra source tilt, F1 bandwidth, aspiration level,
+tighter timing, smoother joins, sentence "hat" pitch, function-word reduction,
+preview prosody, slower speed, room tail. Loudness flow (gaps, abrupt changes)
+is already close to the reference.
+
+## Tools
+
+* `tools/score/score.py compare --baseline REV --desktop` renders the 50
+  cases with desktop settings. `run --desktop --group pairs --group stops`
+  gives Whisper word probabilities.
+* `tools/score/research/`: research scripts. They read and write under
+  `$JTALK_RESEARCH` (default `target/research`).
+  * `tune.py '{"CONST": value}'` patches `f64` constants in a copy of
+    `src/synth.rs` saved as `$JTALK_RESEARCH/tune-base.rs`, builds into
+    `target/tune`, and scores 12 lines (DNSMOS, WER). Results are cached.
+  * `shape.py`: loudness flow and band levels against the reference.
+  * `vowels.py`: vowel-frame band spectrum.
+  * `buzz.py`: harmonic depth.
+  * `specfit.py`: spectral fit (base file `spec-base.rs`).
+* Reference voice, for measurement only (never shown to the user):
+
+  ```bash
+  /opt/jtalk-score/bin/pip install piper-tts
+  ```
+
+  The model files are `en_US-lessac-medium.onnx` and its `.json`, from
+  `huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/`.
+  Put them in `$JTALK_RESEARCH/ref/`. `shape.py` renders `ref/line*.wav` itself.
+* Python environment: `/opt/jtalk-score/bin/python -I`.
+* Tests: `cargo test` (33), `cargo clippy --all-targets`, `cargo fmt --check`.
+* Check that a switched-off experiment is bit-identical to the previous build:
+
+  ```bash
+  jtalk speak "Where did you find the map?" --breath 0.73 --jitter 0 --oversample
+  ```
+
+  Compare the output with the earlier build's. A random draw added to the
+  generator stream shifts all later noise, so guard it with a check that the
+  experiment is on.

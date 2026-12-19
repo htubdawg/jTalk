@@ -523,6 +523,12 @@ impl Biquad {
 /// at 3.5, 4.5 and 5.5 kHz plus these poles bring vowel spectra close to a
 /// natural reference voice. Breath noise is kept under 4.5 kHz so it adds no hiss.
 const BRIGHT_VOICE: bool = false;
+/// Experiment, off: cycle-to-cycle irregularity for dialogue, apart from the
+/// Jitter control's slow wander. jTalk's harmonics stand 7 to 11 dB further
+/// out of the noise than a natural voice's (the "kazoo" buzz); 30 to 40 cents
+/// matches the natural depth with no loss on DNSMOS or word errors.
+const CYCLE_JITTER_CENTS: f64 = 0.0;
+const CYCLE_SHIMMER: f64 = 0.0;
 const HIGHER_POLES: [f64; 5] = [6100.0, 7100.0, 8100.0, 9100.0, 10_100.0];
 
 /// Oral sounds place the nasal zero on this pole, so the pair cancels out.
@@ -1121,7 +1127,15 @@ fn render_voiced(
                 if phase >= 1.0 {
                     phase -= 1.0;
                     period_jitter = voice.jitter_cents * random();
+                    if !singing && CYCLE_JITTER_CENTS > 0.0 {
+                        // Natural cycle-to-cycle irregularity, apart from the
+                        // Jitter control's shimmer and slow wander.
+                        period_jitter += CYCLE_JITTER_CENTS * random();
+                    }
                     shimmer = 1.0 + 0.04 * roughness * random();
+                    if !singing && CYCLE_SHIMMER > 0.0 {
+                        shimmer += CYCLE_SHIMMER * random();
+                    }
                     wander = 0.97 * wander + 0.3 * random();
                 }
 
