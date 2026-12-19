@@ -1,12 +1,13 @@
 # Building jTalk into jSword: plan
 
-Status: plan only (2026-12-19), nothing built.
+Status: plan only (2026-12-19), nothing built. jTalk as read and measured here is
+`claude-branch-one` (2967cba), which has the current synth and the animal plan.
 
 jSword (`htubdawg/jSword`, read from `claude-branch-five` and checked against
 branches three, four and six) already plans for jTalk. In `docs/VILLAGERS.md`
 "Voices", every villager line is spoken by jTalk, with a voice made from each
 person's seed. `docs/PLAN.md` asks for "a scream on down", and jTalk's own
-[animal voices plan](animal-voices-plan.md) covers the animals. This plan is how
+[animal voices plan](https://github.com/htubdawg/jTalk/blob/claude-branch-one/docs/animal-voices-plan.md) covers the animals. This plan is how
 the synth gets into the game. **The synth runs inside the game process.** The
 game links jTalk as a Rust library and renders on Bevy's thread pool. There is
 no server, no separate executable and no network fetch, and it does not need
@@ -143,7 +144,7 @@ repository. The rest are in jSword.
 
 ### Step 5: animals (both)
 
-The [animal voices plan](animal-voices-plan.md) assumed OGG files and a manifest
+The [animal voices plan](https://github.com/htubdawg/jTalk/blob/claude-branch-one/docs/animal-voices-plan.md) assumed OGG files and a manifest
 for jSword to play. With the synth in the game, the same renderers run in the
 game when a kind's group streams in. The variants come from seeds, so no files
 need to be shipped. That plan's §3 changes to match, and its manifest's timing
