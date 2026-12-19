@@ -619,6 +619,50 @@ impl ReleaseAspiration {
 /// N from sounding like a B or D voice bar, and the velum's time constant.
 const NASAL_PRESENCE: f64 = 3.0;
 const VELUM_SECONDS: f64 = 0.008;
+/// Murmur ring levels for M and N, N's ring frequencies, a ring bandwidth
+/// factor, and how far the oral formants widen while the velum is open.
+const NASAL_RING_M: f64 = 1.0;
+const NASAL_RING_N: f64 = 0.6;
+const NASAL_N_LOW: f64 = 800.0;
+const NASAL_N_HIGH: f64 = 2800.0;
+const NASAL_RING_WIDTH: f64 = 1.0;
+const NASAL_DAMP: f64 = 0.0;
+/// A flat lift of the murmur above about 500 Hz, with no new resonances.
+const NASAL_SHELF: f64 = 0.0;
+/// Experiment, off: a talkbox. Dialogue pitch snaps to the notes of a
+/// pentatonic scale and the glottal pulse becomes a band-limited sawtooth with
+/// a sub-octave, played through the same vocal tract.
+const TALKBOX: f64 = 0.0;
+
+fn poly_blep(phase: f64, step: f64) -> f64 {
+    if phase < step {
+        let t = phase / step;
+        t + t - t * t - 1.0
+    } else if phase > 1.0 - step {
+        let t = (phase - 1.0) / step;
+        t * t + t + t + 1.0
+    } else {
+        0.0
+    }
+}
+
+fn snap_to_scale(hz: f64) -> f64 {
+    // A minor pentatonic.
+    const SCALE: [i32; 5] = [0, 3, 5, 7, 10];
+    let n = 12.0 * (hz / 220.0).log2();
+    let octave = (n / 12.0).floor();
+    let within = n - 12.0 * octave;
+    let mut best = 0.0;
+    let mut gap = f64::MAX;
+    for step in SCALE.iter().map(|&s| f64::from(s)).chain([12.0]) {
+        if (within - step).abs() < gap {
+            gap = (within - step).abs();
+            best = step;
+        }
+    }
+    220.0 * 2.0_f64.powf(octave + best / 12.0)
+}
+
 /// Level of M, N and NG voicing. jTalk's nasal murmur sits 11 dB
 /// (low band) to 30 dB (mid bands) under the following vowel, against about
 /// 0 and 10 dB in a natural voice, so a nasal next to a nasal ("mom made",
@@ -729,6 +773,8 @@ fn render_voiced(
     let mut velum_open = 0.0;
     let velum_follow = follow(VELUM_SECONDS);
     let mut nasal_presence = [Resonator::default(), Resonator::default()];
+    let mut murmur_low = 0.0;
+    let murmur_follow = 1.0 - (-TAU * 500.0 / rate).exp();
     let mut breath = 0.0;
     let mut breath_low = 0.0;
     let mut aspirate_low = 0.0;
@@ -745,6 +791,7 @@ fn render_voiced(
     let mut shimmer = 1.0;
     let mut wander = 0.0;
     let mut smoothed_hz = 0.0;
+    let mut sub_up = false;
     let mut held_hz = 0.0;
     let mut held = 0.0;
     let mut vibrato_phase = 0.0;
@@ -1103,6 +1150,8 @@ fn render_voiced(
                     // independently on each stressed vowel.
                     let accent_effort = (vocal_effort - UNSTRESSED_SHOUT_EFFORT).max(0.0);
                     (target_hz * (1.0 + 0.22 * accent_effort)).min(rate * 0.4)
+                } else if TALKBOX > 0.0 && !singing {
+                    snap_to_scale(target_hz)
                 } else {
                     target_hz
                 };
@@ -1182,7 +1231,17 @@ fn render_voiced(
                 } else {
                     0.0
                 };
-                let slope = (flow - previous_flow) * rate / hz * shimmer;
+                let mut slope = (flow - previous_flow) * rate / hz * shimmer;
+                if TALKBOX > 0.0 && !singing {
+                    let step = hz / rate;
+                    let saw = 2.0 * phase - 1.0 - poly_blep(phase, step);
+                    if phase < step {
+                        sub_up = !sub_up;
+                    }
+                    let sub_phase = 0.5 * (phase + f64::from(u8::from(sub_up)));
+                    let sub = 2.0 * sub_phase - 1.0 - poly_blep(sub_phase, 0.5 * step);
+                    slope = lerp(slope, 0.12 * (saw + 0.6 * sub), TALKBOX);
+                }
                 previous_flow = flow;
                 // A high shelf lifts the source above about 1 kHz for presence.
                 source_low += presence_follow * (slope - source_low);
@@ -1366,7 +1425,14 @@ fn render_voiced(
                 let (hz, width) = match band {
                     0..3 => (
                         formants[band],
-                        bandwidth(band, formants[band]) + if whisper { 45.0 } else { 0.0 },
+                        bandwidth(band, formants[band])
+                            * (1.0
+                                + if singing {
+                                    0.0
+                                } else {
+                                    NASAL_DAMP * velum_open
+                                })
+                            + if whisper { 45.0 } else { 0.0 },
                     ),
                     _ => (upper[band - 3].0 * voice.formant_scale, upper[band - 3].1),
                 };
@@ -1377,22 +1443,30 @@ fn render_voiced(
                 // N rings away from L's formants (1.25 and 2.6 kHz): at 1.4
                 // and 2.5 kHz a phoneme recognizer heard every N as L.
                 let [low, high, level] = if velum_hz < 1200.0 * voice.formant_scale {
-                    [1050.0, 2200.0, 1.0]
+                    [1050.0, 2200.0, NASAL_RING_M]
                 } else if velum_hz < 2400.0 * voice.formant_scale {
-                    [800.0, 2800.0, 0.6]
+                    [NASAL_N_LOW, NASAL_N_HIGH, NASAL_RING_N]
                 } else {
                     [1900.0, 2800.0, 1.0]
                 };
-                let ring =
-                    nasal_presence[0].next(excitation, low * voice.formant_scale, 160.0, rate)
-                        + 0.6
-                            * nasal_presence[1].next(
-                                excitation,
-                                high * voice.formant_scale,
-                                260.0,
-                                rate,
-                            );
+                let ring = nasal_presence[0].next(
+                    excitation,
+                    low * voice.formant_scale,
+                    160.0 * NASAL_RING_WIDTH,
+                    rate,
+                ) + 0.6
+                    * nasal_presence[1].next(
+                        excitation,
+                        high * voice.formant_scale,
+                        260.0 * NASAL_RING_WIDTH,
+                        rate,
+                    );
                 tract_out += NASAL_PRESENCE * level * velum_open * ring;
+            }
+
+            if NASAL_SHELF > 0.0 && !singing {
+                murmur_low += murmur_follow * (tract_out - murmur_low);
+                tract_out += NASAL_SHELF * velum_open * (tract_out - murmur_low);
             }
 
             if BRIGHT_VOICE && !singing && !whisper {

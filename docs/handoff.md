@@ -2,14 +2,14 @@
 
 Branch `claude-branch-one` (started from `gpt-branch-one`, 44334c4). Work only
 on this branch. Everything below is committed and pushed. Last updated after
-session 4 (nasals).
+session 5 (nasal shelf, three-sample page).
 
 ## Start here
 
 1. Read "Working with the user" and "Where things stand".
 2. A fresh container has none of the research files. Run the setup in
    "Fresh container setup" before measuring anything.
-3. The open lead is the nasal murmur (see "Next step").
+3. The open question is the user's pick on the three-sample page (see "Session 5").
 
 ## Working with the user
 
@@ -82,6 +82,41 @@ nasal still sounds like a muffled hole. Ideas, in order:
 2. Check with `nasal.py` (aim: mid bands near −7 to −12 dB, nasals 14/14),
    then `tune.py` (12 lines) and `score.py compare` (50 cases).
 3. One page of sentence three: current against the brighter murmur.
+
+## Session 5: brighter murmur and a three-sample page
+
+The user asked for three samples: the obvious fix, a second choice and
+something "absolutely crazy". New switches in `src/synth.rs`, all off and
+bit-identical: `NASAL_RING_M`, `NASAL_RING_N`, `NASAL_N_LOW/HIGH`,
+`NASAL_RING_WIDTH`, `NASAL_DAMP` (oral bandwidths × (1 + k·velum)),
+`NASAL_SHELF` (flat lift of the tract output above 500 Hz while the velum is
+open, no new resonances), `TALKBOX`.
+
+Sentence three, `nasal.py` (reference reads vary run to run by ±3 dB):
+
+| Take | 0–0.4k | 0.4–1.2k | 1.2–2.5k | 2.5–5k | Nasals |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Reference (one run) | −1.3 | −6.7 | −8.6 | −10.6 | 14/14 |
+| Current | −5.3 | −25.5 | −22.5 | −18.2 | 13/14 |
+| `NASAL_PRESENCE` 6 / 12 | −4.9 / −3.9 | −20.5 / −14.9 | | | 12 / 11 |
+| `NASAL_RING_M` 3 | −4.6 | −19.8 | −16.1 | −11.9 | 10 |
+| `NASAL_RING_WIDTH` 2.5 | −4.7 | −21.2 | −17.3 | −12.8 | 11 |
+| `NASAL_DAMP` 1.5 | −8.1 | −25.8 | −22.7 | −18.2 | 13 |
+| `NASAL_SHELF` 3 | −0.3 | −15.8 | −11.0 | −6.6 | 12 |
+| **`NASAL_SHELF` 8 + `NASAL_DAMP` 1.5** | +1.9 | −9.2 | −4.3 | +0.4 | 12 |
+| same + `VELUM_SECONDS` 0.003 | +2.2 | −8.6 | −4.2 | +0.8 | 11 |
+
+Every added ring turns N or M into L for the recognizer; the flat shelf does
+not (only "morning" N → L). 12 lines (`tune.py`): current DNSMOS 2.841, WER
+0.026; shelf 8 + damp 1.5: 2.796, **0.018**; + cycle jitter 30: 2.745, 0.034;
+shelf 5 + damp 1.5: 2.819, 0.038; + crisp velum: 2.752, 0.023.
+
+Page `04992187…` ("Three new voices", labelled, not blind; sentence three and
+the bridge line): Now; 1 obvious = shelf 8 + damp 1.5; 2 second = 1 +
+`SHORT_PAUSES` (tied first in the four-way flow pick); 3 crazy = 1 +
+`TALKBOX` 1 (pitch snapped to A minor pentatonic, polyBLEP sawtooth with a
+sub-octave through the same tract; Whisper WER 0 on sentence three, DNSMOS
+1.64 against 2.61). Apply whichever the user picks.
 
 ## Switched-off experiments (all `false` / `0.0`, bit-identical when off)
 
@@ -184,3 +219,4 @@ it on a page for the user.
 | `75b02fbb…` current voice, four sentences | — | "Phrase [three] still needs work" |
 | `6a3913f0…` sentence three | A before, B N ring moved | Same; change kept |
 | `4a13ec8a…` sentence three | A nasals ×3, B ×2, C ×1 | **B slightly better; applied** |
+| `04992187…` three new voices | Now, obvious, second, crazy (labelled) | Awaiting the user |
