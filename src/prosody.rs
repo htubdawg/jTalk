@@ -127,6 +127,10 @@ fn push_pitch(pitch: &mut Vec<Pitch>, time: f64, hz: f64) {
     }
 }
 
+/// Experiment, off: wide phrase arcs. Pitch rises on the first accent, stays
+/// up through the phrase and falls from the last, with three times the range.
+const WIDE_ARCS: bool = false;
+
 fn append_legacy_pitch(
     pitch: &mut Vec<Pitch>,
     phrase: Range<f64>,
@@ -139,7 +143,13 @@ fn append_legacy_pitch(
     let baseline = |time: f64| hz * excited * (1.08 - 0.18 * (time - phrase.start) / length);
     let question = punctuation == '?';
     let last_accent = nuclei.iter().rposition(|nucleus| nucleus.accent >= 1.0);
-    push_pitch(pitch, phrase.start, baseline(phrase.start) * 0.97);
+    let first_accent = nuclei.iter().position(|nucleus| nucleus.accent >= 1.0);
+    let range = if WIDE_ARCS { 3.0 } else { 1.0 };
+    push_pitch(
+        pitch,
+        phrase.start,
+        baseline(phrase.start) * (1.0 - 0.03 * range),
+    );
     for (n, &Nucleus { time, accent, .. }) in nuclei.iter().enumerate() {
         let lift = if question && n + 1 == nuclei.len() {
             // A question dips on its last syllable before rising.
@@ -149,13 +159,24 @@ fn append_legacy_pitch(
         } else {
             0.12 * accent * excited
         };
-        push_pitch(pitch, time, baseline(time) * (1.0 + lift));
+        let lift = if WIDE_ARCS
+            && Some(n) != last_accent
+            && !(question && n + 1 == nuclei.len())
+            && let (Some(first), Some(last)) = (first_accent, last_accent)
+            && (first..last).contains(&n)
+        {
+            0.12 * excited
+        } else {
+            lift
+        };
+        push_pitch(pitch, time, baseline(time) * (1.0 + range * lift));
     }
     let ending = match punctuation {
         '?' => 1.32,
         ',' | ';' | ':' | '—' => 1.02,
         _ => 0.86,
     };
+    let ending = 1.0 + range * (ending - 1.0);
     push_pitch(pitch, phrase.end, baseline(phrase.end) * ending);
 }
 

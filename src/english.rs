@@ -325,6 +325,12 @@ pub(crate) fn distribute(plan: &mut Plan, sounds: &[Sound], start: f64, end: f64
     }
 }
 
+/// Experiment, off: a stronger English rhythm. Stressed vowels of content
+/// words last longer and unaccented words are compressed.
+const STRONG_RHYTHM: bool = false;
+/// Experiment, off: shorter punctuation pauses.
+const SHORT_PAUSES: bool = false;
+
 /// Short words that are normally unaccented in running speech.
 const FUNCTION_WORDS: &[&str] = &[
     "a", "am", "an", "and", "are", "as", "at", "be", "been", "but", "by", "can", "could", "did",
@@ -379,7 +385,13 @@ fn add_phrase(
         let last_nucleus = sounds.iter().rposition(|sound| sound.is_nucleus());
         let mut cursor = start;
         for (j, &sound) in sounds.iter().enumerate() {
-            let mut factor = if function { 0.85 } else { 1.0 };
+            let mut factor = if function {
+                if STRONG_RHYTHM { 0.62 } else { 0.85 }
+            } else if STRONG_RHYTHM && sound.is_nucleus() {
+                if sound.stress == 1 { 1.3 } else { 0.8 }
+            } else {
+                1.0
+            };
             if final_word && let Some(last) = last_nucleus {
                 factor *= match j.cmp(&last) {
                     std::cmp::Ordering::Equal => 1.35,
@@ -426,6 +438,8 @@ fn add_phrase(
         prosody,
     );
     plan.duration += match boundary.punctuation {
+        '.' | '?' | '!' if SHORT_PAUSES => 0.08,
+        ',' | ';' | ':' | '—' if SHORT_PAUSES => 0.03,
         '.' | '?' | '!' => 0.20,
         ',' | ';' | ':' | '—' => 0.11,
         _ => 0.0,
