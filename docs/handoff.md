@@ -117,7 +117,7 @@ Measured against the reference (12 tuning lines, desktop settings):
   DNSMOS 0.1. The 12 ms follower supplies the consonant gain (alone: +8
   consonants, but frozen 33%); the arc keeps vowels moving.
 * Pairs, separately: arc alone +1 consonant; 12 ms alone +8; both +10.
-* Listening page (A/B, key in `target/score/choices-flow/key.json`) sent to the user.
+* Listening page sent to the user: artifact `e2a9b9b4-cab6-4171-81df-6e873c04cded`, **A = after (new), B = before**.
 
 ## Suggested next steps
 
