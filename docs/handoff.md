@@ -121,6 +121,16 @@ Measured against the reference (12 tuning lines, desktop settings):
   **"sounds the same"**. Kept for the consonant and DNSMOS gains. Frozen
   formants are measurable but not what the user hears as choppy.
 
+## Session 3b: four-way flow probe
+
+The hat (smoothing the word-by-word pitch zigzag) was already tried and
+dropped, so instead one diagnostic page with strong single changes, all
+switches off in the code: `STRONG_RHYTHM` and `SHORT_PAUSES`
+(`src/english.rs`), `WIDE_ARCS` (`src/prosody.rs`, hat plus three times the
+pitch range). Artifact `fed3e22c-7f12-4c83-b06f-387017885f6d`:
+**A = rhythm, B = pitch (wide arcs), C = current, D = short pauses.**
+Whichever the user picks says which direction to tune, back toward robotic.
+
 ## Suggested next steps
 
 1. Choppy flow is still unexplained by ear. Measured and either close to the
