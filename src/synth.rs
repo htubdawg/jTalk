@@ -619,11 +619,12 @@ impl ReleaseAspiration {
 /// N from sounding like a B or D voice bar, and the velum's time constant.
 const NASAL_PRESENCE: f64 = 3.0;
 const VELUM_SECONDS: f64 = 0.008;
-/// Experiment: level of M, N and NG voicing. jTalk's nasal murmur sits 11 dB
+/// Level of M, N and NG voicing. jTalk's nasal murmur sits 11 dB
 /// (low band) to 30 dB (mid bands) under the following vowel, against about
 /// 0 and 10 dB in a natural voice, so a nasal next to a nasal ("mom made",
-/// "on Monday") is close to a silent hole. ×3 matches the low band.
-const NASAL_VOICE: f64 = 1.0;
+/// "on Monday") is close to a silent hole. ×3 matches the low band; the
+/// listener picked ×2 over ×3 and over the previous level.
+const NASAL_VOICE: f64 = 2.0;
 
 /// How quickly dialogue formants move between phones. Listening tied 12 and
 /// 30 ms; with the vowel arc below, 12 ms identifies 10 more of 62 consonants

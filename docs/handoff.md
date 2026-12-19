@@ -27,6 +27,8 @@ below is committed and pushed there.
 | Nasal release at the velum (no zero sweep) | `velum_*` in `render_voiced` | User picked it; removed the wah on "north" |
 | Formant transitions 12 ms plus vowel arc 0.4 | `DIALOGUE_FORMANT_SECONDS`, `VOWEL_ARC` | Consonants 37 → 47 of 62, DNSMOS +0.09 on 50 cases; F2 frozen 20% → 16% (reference 6%) |
 | Nasal murmur ring (×3) | `NASAL_PRESENCE` | Tied; Whisper now hears "on Monday" |
+| N ring at 800/2800 Hz, 0.6 | nasal ring | N heard as N 6/6 (was L); sounds the same |
+| Nasal voicing ×2 | `NASAL_VOICE` | Listener: slightly better on mom/made/Monday |
 | Open quotient 0.55 → 0.67, breath ×0.75 | `open_quotient`, `breath_level` | DNSMOS 2.77 → 2.87 on 12 lines, WER down |
 
 ## Switched-off experiments in `src/synth.rs`
@@ -160,6 +162,12 @@ silent holes. `NASAL_VOICE` scales M/N/NG voicing (off = 1.0): ×2 gives
 -5.3 / -25.5 / -22.5 / -18.2, ×3 gives -1.8 / -22.0 / -18.9 / -14.7.
 ×3 on 50 cases: WER 0.153 → 0.148, consonants same, DNSMOS -0.10.
 Page `4a13ec8a-ad92-4896-9df6-6c21639d474a`: **A = ×3, B = ×2, C = current.**
+Result: "maybe B is slightly better", the first preference for a change in
+several rounds. ×2 is now the default. 50 cases at ×2: WER 0.153 → 0.148,
+target words 12 → 13, consonants same, DNSMOS 2.87 → 2.79 (DNSMOS disagrees
+with the listener here). Mid-band murmur is still 10-15 dB under the
+reference; raising it (a brighter murmur, not just a louder one) is the
+natural next step if the user wants more on these words.
 
 ## Suggested next steps
 
