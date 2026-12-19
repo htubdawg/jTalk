@@ -89,6 +89,7 @@ defined in [`tools/score/cases.toml`](../tools/score/cases.toml).
 | Cycle jitter 30 cents vs current (two clips) | Blind A/B | Neither heard as buzzy; current slightly preferred, jitter left off |
 | Vowel arc with 12 ms glide vs current (two clips) | Blind A/B | Sounds the same; kept for +10 consonants and DNSMOS +0.09 |
 | Strong rhythm, short pauses, wide pitch arcs vs current | Pick one of four | Current or short pauses; nothing changed |
+| N ring moved off L's formants vs current, sentence three (two clips) | Blind A/B | Sounds the same; kept (N heard as N 6/6, WER down) |
 
 Listening rounds stopped there: most choices were heard as identical, and
 the scores agreed (the whole series moved DNSMOS overall by +0.02). Later
