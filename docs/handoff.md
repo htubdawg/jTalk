@@ -117,17 +117,19 @@ Measured against the reference (12 tuning lines, desktop settings):
   DNSMOS 0.1. The 12 ms follower supplies the consonant gain (alone: +8
   consonants, but frozen 33%); the arc keeps vowels moving.
 * Pairs, separately: arc alone +1 consonant; 12 ms alone +8; both +10.
-* Listening page sent to the user: artifact `e2a9b9b4-cab6-4171-81df-6e873c04cded`, **A = after (new), B = before**.
+* Listening (artifact `e2a9b9b4-cab6-4171-81df-6e873c04cded`, A = after, B = before):
+  **"sounds the same"**. Kept for the consonant and DNSMOS gains. Frozen
+  formants are measurable but not what the user hears as choppy.
 
 ## Suggested next steps
 
-1. Await the user's verdict on the flow page. If they hear the new take as
-   choppier, keep `VOWEL_ARC` and return the follower to 30 ms (the arc
-   alone is neutral on consonants).
-2. Vowels are still frozen 16% of the time against 6%: try an inherent
-   drift in monophthongs, or a larger arc with the next-sound pull starting
-   earlier (span 0.6, power 2).
-3. Syllable rhythm is more even than natural (CV 0.29 against 0.42).
+1. Choppy flow is still unexplained by ear. Measured and either close to the
+   reference or inaudible: loudness flow, pauses, voicing breaks, word
+   durations, formant motion. Untested by ear: the word-by-word pitch zigzag
+   (content words +2 to 3 st, small words down, every ~200 ms; the reference
+   moves in fewer, larger phrase arcs) and the even syllable rhythm (CV 0.29
+   against 0.42). These would be larger audible changes.
+2. Keep listening rounds rare: one two-clip page only for a large change.
 
 ## Things that measured as no effect (do not retry blindly)
 

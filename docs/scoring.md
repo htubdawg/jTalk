@@ -87,6 +87,7 @@ defined in [`tools/score/cases.toml`](../tools/score/cases.toml).
 | Nasal murmur ring, more ring, more ring with crisp velum vs current | Pick one of four | Current or light ring; light ring made the dialogue default (Whisper now hears "on Monday") |
 | Hat pitch, reduced small words, both vs current | Pick one of four | None preferred, dropped |
 | Cycle jitter 30 cents vs current (two clips) | Blind A/B | Neither heard as buzzy; current slightly preferred, jitter left off |
+| Vowel arc with 12 ms glide vs current (two clips) | Blind A/B | Sounds the same; kept for +10 consonants and DNSMOS +0.09 |
 
 Listening rounds stopped there: most choices were heard as identical, and
 the scores agreed (the whole series moved DNSMOS overall by +0.02). Later
