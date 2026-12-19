@@ -135,6 +135,18 @@ internal silence 250-400 ms against 110-235 ms), so short pauses move away
 from natural and were not applied. All three switches stay off. The user is
 now close to indifferent on flow; further flow work has weak evidence.
 
+## Session 4: "phrase three" (My mom made noodles on Monday morning...)
+
+The user meant sentence three of the current-voice page. A phoneme
+recognizer, forced to choose among sonorants (m n ŋ l ɹ w j) for each nasal
+slot, heard the reference's six N's as N and jTalk's as L L L L L M. The
+nasal ring for N sat at 1.4 and 2.5 kHz, on L's formants (1.25, 2.6 kHz).
+N now rings at 800 Hz and 2.8 kHz at 0.6 level: N 6/6, nasals 12/14 (from
+7/14). Damping oral bandwidths during the murmur (`NASAL_DAMP`, research
+only) helped DNSMOS but not N. 50 cases: target words 8 → 12, WER 0.180 →
+0.153, DNSMOS same, consonants 47 → 44 (stop pairs, likely noise).
+Measure: `score.identify_consonants` with `CONSONANT_CLASSES` patched to one sonorant class.
+
 ## Suggested next steps
 
 1. Flow: no listening round has found an audible improvement (jitter, vowel

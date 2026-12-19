@@ -1368,12 +1368,14 @@ fn render_voiced(
             }
             if NASAL_PRESENCE > 0.0 && !singing {
                 // Nasal murmur rings in the nasal cavity above its low hum.
-                let [low, high] = if velum_hz < 1200.0 * voice.formant_scale {
-                    [1050.0, 2200.0]
+                // N rings away from L's formants (1.25 and 2.6 kHz): at 1.4
+                // and 2.5 kHz a phoneme recognizer heard every N as L.
+                let [low, high, level] = if velum_hz < 1200.0 * voice.formant_scale {
+                    [1050.0, 2200.0, 1.0]
                 } else if velum_hz < 2400.0 * voice.formant_scale {
-                    [1400.0, 2500.0]
+                    [800.0, 2800.0, 0.6]
                 } else {
-                    [1900.0, 2800.0]
+                    [1900.0, 2800.0, 1.0]
                 };
                 let ring =
                     nasal_presence[0].next(excitation, low * voice.formant_scale, 160.0, rate)
@@ -1384,7 +1386,7 @@ fn render_voiced(
                                 260.0,
                                 rate,
                             );
-                tract_out += NASAL_PRESENCE * velum_open * ring;
+                tract_out += NASAL_PRESENCE * level * velum_open * ring;
             }
 
             if BRIGHT_VOICE && !singing && !whisper {
