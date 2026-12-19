@@ -638,10 +638,18 @@ const TALKBOX: f64 = 0.0;
 const PITCH_SNAP: f64 = 0.0;
 /// Experiment, off: dialogue loudness follows pitch, in dB per semitone from
 /// the voice's speaking pitch, so a falling ending also fades.
-const MELODY_LOUDNESS: f64 = 0.0;
+const MELODY_LOUDNESS: f64 = 0.5;
 /// Experiment, off: fade time of the last phone before a pause (legacy 14 ms;
 /// a natural voice takes about 200 ms from the last syllable peak to −25 dB).
-const FINAL_RELEASE: f64 = 0.0;
+const FINAL_RELEASE: f64 = 0.12;
+/// Semitones of pitch dip at and after voiced obstruents (and 0.6 of it as a
+/// rise after voiceless ones). With the learned melody, voiced stops in the
+/// minimal pairs were heard as voiceless (B as P, D as T, G as K).
+const MICROPROSODY: f64 = 0.0;
+/// Level of the low voicing hum through the closure of B, D and G after a
+/// voiced sound.
+const VOICE_BAR: f64 = 0.012;
+const VOICED_OBSTRUENTS: &[&str] = &["B", "D", "G", "V", "DH", "Z", "ZH", "JH"];
 
 fn poly_blep(phase: f64, step: f64) -> f64 {
     if phase < step {
@@ -1165,7 +1173,26 @@ fn render_voiced(
             } else {
                 // Pitch: the planned contour with rounded corners, then slow
                 // wander, per-cycle jitter and vibrato.
-                let target_hz = f0(time, &mut pitch_index);
+                let mut target_hz = f0(time, &mut pitch_index);
+                if MICROPROSODY > 0.0 && !singing {
+                    // Natural pitch dips at and just after a voiced obstruent
+                    // and starts high after a voiceless one; listeners and
+                    // recognizers hear voicing partly from it.
+                    let after = |symbols: &[&str]| {
+                        prior_phone.is_some_and(|p| symbols.contains(&p.symbol.as_str()))
+                    };
+                    let onset = 1.0 - smooth(elapsed / 0.06);
+                    let semitones = if VOICED_OBSTRUENTS.contains(&phone.symbol.as_str()) {
+                        -MICROPROSODY
+                    } else if after(VOICED_OBSTRUENTS) {
+                        -MICROPROSODY * onset
+                    } else if after(&["P", "T", "K", "F", "S", "SH", "TH", "CH", "HH"]) {
+                        0.6 * MICROPROSODY * onset
+                    } else {
+                        0.0
+                    };
+                    target_hz *= 2.0_f64.powf(semitones / 12.0);
+                }
                 let target_hz = if shout {
                     // Pitch follows the carried effort rather than peaking
                     // independently on each stressed vowel.
@@ -1342,7 +1369,11 @@ fn render_voiced(
             };
             let tract_opening = oral_opening + nasal_carry;
             let closure_voice = if prevoiced_stop && !whisper {
-                0.012 * (TAU * phase).sin() * attack * (1.0 - oral_opening) * (1.0 - nasal_carry)
+                VOICE_BAR
+                    * (TAU * phase).sin()
+                    * attack
+                    * (1.0 - oral_opening)
+                    * (1.0 - nasal_carry)
             } else {
                 0.0
             };

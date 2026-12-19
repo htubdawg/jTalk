@@ -9,7 +9,7 @@ session 5 (nasal shelf, three-sample page).
 1. Read "Working with the user" and "Where things stand".
 2. A fresh container has none of the research files. Run the setup in
    "Fresh container setup" before measuring anything.
-3. The lead is the speech melody (see "Session 5c" and "Session 5d"). The user called the **copied melody "really good"**; the learned melody was "pretty good" but melted on "morning"; the open question is the pick on the "Morning, without the melt" page.
+3. The learned speech melody is now the default ("Session 5f"). The user called the copied melody "really good" and the learned one with the glide "alright": the gap between them is the lead (see the ideas at the end of "Session 5d").
 
 ## Working with the user
 
@@ -56,10 +56,13 @@ you are ready." It is line index 8 of `tune.py`'s 12 lines.
 | Formant glide 12 ms + `VOWEL_ARC` 0.4 | `src/synth.rs` | Consonants identified 37 → 47 of 62, DNSMOS +0.09; "sounds the same" |
 | Nasal ring ×3 (`NASAL_PRESENCE`); N ring at 800/2800 Hz, level 0.6 | nasal ring in `render_voiced` | M no longer heard as B; N heard as N 6/6 (was L at 1.4/2.5 kHz); "sounds the same" |
 | `NASAL_VOICE` 2.0 (M, N, NG voicing) | profile table | **User: "B slightly better"** (×2 over ×3 and ×1). WER 0.153 → 0.148, DNSMOS 2.87 → 2.79 |
+| Learned speech melody with a glide from higher (`FITTED_*`), loudness follows pitch 0.5 dB/st, final fade 120 ms | `src/prosody.rs`, `src/synth.rs` | **User: "glide from higher sounds alright"**; copied melody "really good". DNSMOS 2.79 → 2.85 on 9 lines, WER unchanged |
 
 DNSMOS has disagreed with the listener on nasals; the listener wins.
 
-## Next step: a brighter nasal murmur
+## Old lead, dropped: a brighter nasal murmur
+
+The user heard every brightened take as "horrible" (session 5). Kept for the record.
 
 Murmur level minus the following vowel, dB, on sentence three
 (`tools/score/research/nasal.py`):
@@ -230,6 +233,42 @@ target at the end of the last vowel) and `FITTED_NUCLEAR_LIFT` (semitones
 added to that peak). Glide: "morning" 136 → 84 Hz steadily; + lift 4:
 153 → 85 Hz. 9 lines: WER 0.028 both; DNSMOS glide 2.840, lift 2.852.
 
+## Session 5f: the learned melody is the dialogue default
+
+Applied after the user's pick: `FITTED_MELODY`, `FITTED_GLIDE`,
+`FITTED_NUCLEAR_LIFT` 4, `MELODY_LOUDNESS` 0.5, `FINAL_RELEASE` 0.12.
+Statements render byte-identical to the approved take. Two fixes on the way:
+
+* A yes/no question whose last accent is its last syllable ("Can you hear
+  jTalk?") ended falling (the fitted Q-nuc-A targets fall). Now it rises
+  from the middle of that vowel to at least `FITTED_QUESTION_RISE` (+5 st)
+  at its end; caught by `dialogue_uses_a_pronunciation_override_and_writes_pcm`.
+* `default_dialogue_breath_is_present_below_voicing` measured into the new
+  120 ms final fade; its window now ends at 0.35 s.
+
+Full 50-case score against the previous default: WER 0.148 → 0.135,
+target words 13 → 14, cases heard exactly 27 → 29, DNSMOS 2.79 → 2.71 (the
+minimal-pair carriers; the 9 tune lines go up), **consonants identified
+44 → 36 of 62**: voiced stops heard as voiceless (B → P, D → T, G → K).
+Melody alone costs 6, loudness-follows-pitch 2.
+
+`melody/probe.py` re-renders a case with a changed pitch contour and scores
+its consonants in seconds. Findings on "Now say bad/buy/back/gap/guy/mad again.":
+flat pitch or the old contour restores them; halving the melody's range
+restores B; shifting it down 3 st does not; flattening the target word
+alone does not; flattening the context does (the final fall on "again"
+most, the high "Now" less). **The reference voice, with an even wider
+melody, scores 59/62 with B/D/G at 0.94–1.00.** So jTalk's voiced stops
+carry weak voicing cues and the flat legacy pitch hid it: the fix belongs
+in the stops, not the melody. Tried, no help, left off: `MICROPROSODY`
+(pitch dip at and after voiced obstruents, 2 st: still 36/62) and
+`VOICE_BAR` (closure voicing 0.012 → 0.03/0.06: "bad" B 0.38 → 0.85, the
+rest barely move). Next: compare jTalk's B/D/G with the reference's (closure
+voicing, VOT, burst level, F1 cutback at release).
+
+The Preview prosody mode and singing are untouched. `NATURAL_MELODY` (the
+hand rule) stays off; the learned melody replaces it.
+
 ## Switched-off experiments (all `false` / `0.0`, bit-identical when off)
 
 * `src/synth.rs`:
@@ -335,4 +374,4 @@ it on a page for the user.
 | `f182be96…` morning and melody | Morning: now, quieter N, stress on "mor", both. Music: now, notes, notes + wide melody, talkbox + wide melody (labelled) | "Voice still goes [broken] on morning"; musicality should come from speech itself, "not randomly throwing a scale at it" |
 | `f7a095e0…` speech melody | Now, speech melody, wider, copied melody (labelled; lines 8, 6, 1) | **Copied melody "really good"**; the rule takes "break down during 'so we will have to'" |
 | `7391f49d…` learned melody | Now, copied, learned (fitted ×1.6, floor −8; lines 8, 6, 1, all held out) | **"Pretty good but sort of melts on 'morning'"** |
-| `57af5cea…` morning without the melt | Copied, learned, learned + glide, learned + glide + lift 4 (lines 8, 6) | Awaiting the user |
+| `57af5cea…` morning without the melt | Copied, learned, learned + glide, learned + glide + lift 4 (lines 8, 6) | **"Glide from higher sounds alright"; applied** |

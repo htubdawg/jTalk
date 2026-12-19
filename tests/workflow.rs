@@ -963,7 +963,8 @@ fn default_dialogue_breath_is_present_below_voicing() {
         } else {
             render(&plan, voice, 48_000).unwrap()
         };
-        let samples = &audio.samples[4800..19_200];
+        // End before the final fade of the last phone (120 ms in dialogue).
+        let samples = &audio.samples[4800..16_800];
         let error: f64 = samples
             .iter()
             .zip(&samples[384..])

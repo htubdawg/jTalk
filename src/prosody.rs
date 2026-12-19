@@ -139,16 +139,19 @@ pub(crate) fn append_pitch<'a>(
 /// `tools/score/research/melody/fit.py` on 53 sentences of the reference voice
 /// read on jTalk's timing; on held-out lines the targets correlate 0.49 with
 /// the reference against 0.41 for the legacy contour.
-const FITTED_MELODY: bool = false;
+const FITTED_MELODY: bool = true;
 /// Scales the fitted melody's semitones, which regression shrinks toward the
 /// mean (×1.6 matches the reference's 14-semitone range), and the lowest
 /// target, so a scaled final fall does not sink into a growl.
 const FITTED_RANGE: f64 = 1.6;
 const FITTED_FLOOR: f64 = -8.0;
 /// Statements fall in one glide from the last accent's peak (see below).
-const FITTED_GLIDE: bool = false;
+const FITTED_GLIDE: bool = true;
 /// Semitones added to the last accent's peak before the glide.
-const FITTED_NUCLEAR_LIFT: f64 = 0.0;
+const FITTED_NUCLEAR_LIFT: f64 = 4.0;
+/// The lowest final pitch of a yes/no question, in semitones above the
+/// speaking pitch (the reference ends them 5 to 7 above).
+const FITTED_QUESTION_RISE: f64 = 5.0;
 const FITTED_WEIGHTS: &[(&str, [f64; 3])] = &[
     ("C-nuc-A", [3.09, -0.43, -2.69]),
     ("C-post-U", [-4.00, -4.47, -4.68]),
@@ -293,11 +296,37 @@ fn append_fitted_pitch(
             ));
         }
     }
+    let mut last = targets[targets.len() - 1].1;
+    if kind == 'Q' {
+        // A yes/no question ends rising even when its last accent is on the
+        // last syllable, where the fitted targets alone end falling.
+        let rise = hz * 2.0_f64.powf(FITTED_QUESTION_RISE / 12.0);
+        if last < rise {
+            // Rise from the middle of the last accented vowel.
+            let from = (3 * nuclear + 1).min(targets.len() - 1);
+            let (from_time, from_hz) = targets[from];
+            targets.truncate(from + 1);
+            let steps = ((span_end - from_time) / 0.03).ceil().max(1.0);
+            for step in 1..=steps as usize {
+                let fraction = step as f64 / steps;
+                targets.push((
+                    from_time + fraction * (span_end - from_time),
+                    from_hz * (rise / from_hz).powf(fraction),
+                ));
+            }
+            last = rise;
+        }
+    }
     push_pitch(pitch, phrase.start, targets[0].1);
     for (time, target) in &targets {
         push_pitch(pitch, *time, *target);
     }
-    push_pitch(pitch, phrase.end, targets[targets.len() - 1].1);
+    let end = if kind == 'Q' {
+        last * 2.0_f64.powf(1.0 / 12.0)
+    } else {
+        last
+    };
+    push_pitch(pitch, phrase.end, end);
 }
 
 fn push_pitch(pitch: &mut Vec<Pitch>, time: f64, hz: f64) {
