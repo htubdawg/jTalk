@@ -263,8 +263,11 @@ carry weak voicing cues and the flat legacy pitch hid it: the fix belongs
 in the stops, not the melody. Tried, no help, left off: `MICROPROSODY`
 (pitch dip at and after voiced obstruents, 2 st: still 36/62) and
 `VOICE_BAR` (closure voicing 0.012 → 0.03/0.06: "bad" B 0.38 → 0.85, the
-rest barely move). Next: compare jTalk's B/D/G with the reference's (closure
-voicing, VOT, burst level, F1 cutback at release).
+rest barely move). **By ear the user heard all four right** (bad, buy, gap, mad, where the
+recognizer heard pad, pie, cap, mat): the consonant-score drop is a
+recognizer artifact; the listener wins, as with the nasals. Low priority:
+compare jTalk's B/D/G with the reference's (closure voicing, VOT, burst
+level, F1 cutback) to make the automatic score trustworthy again.
 
 The Preview prosody mode and singing are untouched. `NATURAL_MELODY` (the
 hand rule) stays off; the learned melody replaces it.
@@ -375,4 +378,4 @@ it on a page for the user.
 | `f7a095e0…` speech melody | Now, speech melody, wider, copied melody (labelled; lines 8, 6, 1) | **Copied melody "really good"**; the rule takes "break down during 'so we will have to'" |
 | `7391f49d…` learned melody | Now, copied, learned (fitted ×1.6, floor −8; lines 8, 6, 1, all held out) | **"Pretty good but sort of melts on 'morning'"** |
 | `57af5cea…` morning without the melt | Copied, learned, learned + glide, learned + glide + lift 4 (lines 8, 6) | **"Glide from higher sounds alright"; applied** |
-| `fb2035ed…` which word do you hear? | New default: "Now say bad/buy/gap/mad again." with two-word buttons (recognizer hears pad, pie, cap, mat) | Awaiting the user |
+| `fb2035ed…` which word do you hear? | New default: "Now say bad/buy/gap/mad again." with two-word buttons (recognizer hears pad, pie, cap, mat) | **User heard bad, buy, gap, mad: all right.** The recognizer's B→P etc. is not audible |
