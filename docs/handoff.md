@@ -290,7 +290,8 @@ more like P (bad 0.38 → 0.07). 12 lines: now WER 0.021, DNSMOS 2.870;
 click 1.5: 0.070, 2.863; click 4: 0.026, 2.707 (SIG 3.145 → 3.232).
 
 Page `87a27d03…` "Crisper stops": now, click 1.5, click 4 on four lines
-with many stops. Awaiting the user.
+with many stops. **User: "sounds horrific, you just added a dog clicker".**
+Rejected; `RELEASE_CLICK` stays off. Do not add transients to the stops.
 
 ## Switched-off experiments (all `false` / `0.0`, bit-identical when off)
 
@@ -309,6 +310,13 @@ with many stops. Awaiting the user.
   (hat contour with 3× pitch range). In a four-way pick the user chose
   "current or short pauses". The reference pauses longer than jTalk
   (250–400 ms against 110–235 ms), so short pauses were not applied.
+
+## Rejected by ear (do not retry)
+
+Brighter nasal murmur (`NASAL_SHELF`, "horrible"); stop release clicks
+(`RELEASE_CLICK`, "dog clicker"); pitch snapped to a scale ("not randomly
+throwing a scale at it"); hand-written melody rule (`NATURAL_MELODY`,
+broke down on "so we will have to").
 
 ## Measured and not audible, or no effect (do not retry blindly)
 
