@@ -135,9 +135,9 @@ fn consonant(symbol: &str) -> Profile {
     // Voicing, turbulence and release vary independently by manner of articulation.
     let (first, voice, noise, band, noise_envelope) = match symbol {
         "L" | "EL" => ([360., 1250., 2600.], 0.65, 0.0, 0., Steady),
-        "M" | "EM" => ([250., 1050., 2150.], 0.27, 0.0, 0., Steady),
-        "N" | "EN" => ([280., 1650., 2350.], 0.29, 0.0, 0., Steady),
-        "NG" => ([300., 2050., 2650.], 0.24, 0.0, 0., Steady),
+        "M" | "EM" => ([250., 1050., 2150.], 0.27 * NASAL_VOICE, 0.0, 0., Steady),
+        "N" | "EN" => ([280., 1650., 2350.], 0.29 * NASAL_VOICE, 0.0, 0., Steady),
+        "NG" => ([300., 2050., 2650.], 0.24 * NASAL_VOICE, 0.0, 0., Steady),
         "R" => ([320., 1300., 1640.], 0.76, 0.0, 0., Steady),
         "W" => ([270., 630., 2200.], 0.52, 0.0, 0., Steady),
         "Y" => ([280., 2260., 3000.], 0.76, 0.0, 0., Steady),
@@ -619,6 +619,11 @@ impl ReleaseAspiration {
 /// N from sounding like a B or D voice bar, and the velum's time constant.
 const NASAL_PRESENCE: f64 = 3.0;
 const VELUM_SECONDS: f64 = 0.008;
+/// Experiment: level of M, N and NG voicing. jTalk's nasal murmur sits 11 dB
+/// (low band) to 30 dB (mid bands) under the following vowel, against about
+/// 0 and 10 dB in a natural voice, so a nasal next to a nasal ("mom made",
+/// "on Monday") is close to a silent hole. ×3 matches the low band.
+const NASAL_VOICE: f64 = 1.0;
 
 /// How quickly dialogue formants move between phones. Listening tied 12 and
 /// 30 ms; with the vowel arc below, 12 ms identifies 10 more of 62 consonants

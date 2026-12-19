@@ -150,6 +150,17 @@ Listening page: artifact `6a3913f0-2384-4ed3-bd88-8a0283bee850`, A = before, B =
 **"sounds the same"**. Kept for the measured gain. What the user hears in sentence
 three is still unidentified.
 
+## Session 4b: mom, made, Monday
+
+The user named the bad words: mom, made, Monday. All follow another nasal
+("mom made", "on Monday"); "my" and "morning" do not. Murmur level minus the
+following vowel (0-0.4k, 0.4-1.2k, 1.2-2.5k, 2.5-5k): reference -0.3 / -8.3 /
+-12.1 / -10.3 dB, jTalk -11.3 / -31.5 / -28.5 / -24.2. Nasals are near
+silent holes. `NASAL_VOICE` scales M/N/NG voicing (off = 1.0): ×2 gives
+-5.3 / -25.5 / -22.5 / -18.2, ×3 gives -1.8 / -22.0 / -18.9 / -14.7.
+×3 on 50 cases: WER 0.153 → 0.148, consonants same, DNSMOS -0.10.
+Page `4a13ec8a-ad92-4896-9df6-6c21639d474a`: **A = ×3, B = ×2, C = current.**
+
 ## Suggested next steps
 
 1. Flow: no listening round has found an audible improvement (jitter, vowel
