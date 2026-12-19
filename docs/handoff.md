@@ -9,7 +9,7 @@ session 5 (nasal shelf, three-sample page).
 1. Read "Working with the user" and "Where things stand".
 2. A fresh container has none of the research files. Run the setup in
    "Fresh container setup" before measuring anything.
-3. The lead is the speech melody (see "Session 5c" and "Session 5d"). The user called the **copied melody "really good"**; the open question is whether the learned melody gets close.
+3. The lead is the speech melody (see "Session 5c" and "Session 5d"). The user called the **copied melody "really good"**; the learned melody was "pretty good" but melted on "morning"; the open question is the pick on the "Morning, without the melt" page.
 
 ## Working with the user
 
@@ -217,6 +217,19 @@ If the user prefers the copy by a wide margin, ideas: more training data
 smoother contour (fewer targets per syllable), and a high plateau before
 accents.
 
+## Session 5e: the melt on "morning"
+
+Learned melody on "morning": "mor" peaks at only 135 Hz, the pitch drops
+135 → 90 Hz in 50 ms on the R, then "-ning" drones at 83–86 Hz for 250 ms
+(each post-accent syllable sits on the floor). The copy falls in one steady
+glide, 230 → 91 Hz over 0.5 s, and reaches the bottom only at the end.
+
+New switches, off: `FITTED_GLIDE` (statements and wh-questions: after the
+last accent's highest target, one fall, linear in semitones, to the final
+target at the end of the last vowel) and `FITTED_NUCLEAR_LIFT` (semitones
+added to that peak). Glide: "morning" 136 → 84 Hz steadily; + lift 4:
+153 → 85 Hz. 9 lines: WER 0.028 both; DNSMOS glide 2.840, lift 2.852.
+
 ## Switched-off experiments (all `false` / `0.0`, bit-identical when off)
 
 * `src/synth.rs`:
@@ -321,4 +334,5 @@ it on a page for the user.
 | `04992187…` three new voices | Now, obvious, second, crazy (labelled) | **Shelf takes "sound horrible"; talkbox "kinda good"**: user likes musicality in the phrasing. Do not apply `NASAL_SHELF` |
 | `f182be96…` morning and melody | Morning: now, quieter N, stress on "mor", both. Music: now, notes, notes + wide melody, talkbox + wide melody (labelled) | "Voice still goes [broken] on morning"; musicality should come from speech itself, "not randomly throwing a scale at it" |
 | `f7a095e0…` speech melody | Now, speech melody, wider, copied melody (labelled; lines 8, 6, 1) | **Copied melody "really good"**; the rule takes "break down during 'so we will have to'" |
-| `7391f49d…` learned melody | Now, copied, learned (fitted ×1.6, floor −8; lines 8, 6, 1, all held out) | Awaiting the user |
+| `7391f49d…` learned melody | Now, copied, learned (fitted ×1.6, floor −8; lines 8, 6, 1, all held out) | **"Pretty good but sort of melts on 'morning'"** |
+| `57af5cea…` morning without the melt | Copied, learned, learned + glide, learned + glide + lift 4 (lines 8, 6) | Awaiting the user |

@@ -145,6 +145,10 @@ const FITTED_MELODY: bool = false;
 /// target, so a scaled final fall does not sink into a growl.
 const FITTED_RANGE: f64 = 1.6;
 const FITTED_FLOOR: f64 = -8.0;
+/// Statements fall in one glide from the last accent's peak (see below).
+const FITTED_GLIDE: bool = false;
+/// Semitones added to the last accent's peak before the glide.
+const FITTED_NUCLEAR_LIFT: f64 = 0.0;
 const FITTED_WEIGHTS: &[(&str, [f64; 3])] = &[
     ("C-nuc-A", [3.09, -0.43, -2.69]),
     ("C-post-U", [-4.00, -4.47, -4.68]),
@@ -264,6 +268,28 @@ fn append_fitted_pitch(
             targets.push((
                 nucleus.start + fraction * length,
                 hz * 2.0_f64.powf((FITTED_RANGE * semitones).max(FITTED_FLOOR) / 12.0),
+            ));
+        }
+    }
+    if FITTED_GLIDE && matches!(kind, 'S' | 'W') {
+        // After the last accent's peak, one steady fall in semitones to the
+        // final target at the end of the last vowel, as a natural voice does,
+        // instead of a drop on each syllable and a drone at the bottom.
+        let accent_targets = 3 * nuclear..3 * nuclear + 3;
+        let peak = accent_targets
+            .clone()
+            .max_by(|&a, &b| targets[a].1.total_cmp(&targets[b].1))
+            .unwrap_or(accent_targets.start);
+        let (from_time, from_hz) = targets[peak];
+        let from_hz = from_hz * 2.0_f64.powf(FITTED_NUCLEAR_LIFT / 12.0);
+        let to_hz = targets[targets.len() - 1].1;
+        targets.truncate(peak + 1);
+        let steps = ((span_end - from_time) / 0.03).ceil().max(1.0);
+        for step in 1..=steps as usize {
+            let fraction = step as f64 / steps;
+            targets.push((
+                from_time + fraction * (span_end - from_time),
+                from_hz * (to_hz / from_hz).powf(fraction),
             ));
         }
     }
