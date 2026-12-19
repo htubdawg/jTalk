@@ -141,14 +141,37 @@ repository. The rest are in jSword.
    joined machines build the text and speak it locally. A death scream needs
    no message, because the down event is already in the snapshot.
 
-### Step 5: animals (both)
+### Step 5: animals (jSword)
 
-The [animal voices plan](animal-voices-plan.md) assumed OGG files and a manifest
-for jSword to play. With the synth in the game, the same renderers run in the
-game when a kind's group streams in. The variants come from seeds, so no files
-need to be shipped. That plan's §3 changes to match, and its manifest's timing
-(onset and peak) becomes data returned with the samples for the `call` clip. The
-renderer itself is built in jTalk first, where the listening tools are.
+The animal sounds are built: `src/wildlife/` has 43 sounds for 18 kinds, and
+the owner judged the first pass "really good" (`docs/wildlife-status.md`). The
+game calls `jtalk::wildlife::render_call(kind, sound, CallOptions { seed, size,
+arousal }, 48_000)`. The result carries the samples plus the `onset` and `peak`
+times that the `call` clip is timed to.
+
+They are much slower to render than speech (measured here, one core):
+
+| Sound | Audio | Render |
+| --- | --- | --- |
+| Most one-shots (bark, caw, hiss, moo) | 0.3-2 s | 5-100 ms |
+| Slowest one-shots (cat purr, wolf chorus) | 4-9 s | 0.6-0.8 s |
+| Loops (cricket, cicada, tree frog) | 32 s | 0.2-3.6 s |
+| Every sound once | | about 7 s |
+
+So an animal sound can't be rendered at the moment it's called, and not all at
+startup either:
+
+- **One-shots render when a kind's group streams in** (`animals.rs` already
+  streams groups near the camera), on a background thread. Each kind gets 4
+  seeded variants per sound, about 0.1-1.5 s of one background core for a kind.
+  The variants stay cached while the group is near. A call before they're ready
+  is skipped.
+- **The ambience loops render once per map load**, in the background behind the
+  loading screen. The tree frog alone is 3.6 s, so it is the first to cut if
+  loading gets slow.
+- **Fallback:** the exported OGGs in `assets/wildlife/` (with `manifest.json`)
+  are already made and approved. If live rendering costs too much on the owner's
+  PC, the game plays those files instead, with no change to how it uses them.
 
 ### Step 6: after the engine swap
 
