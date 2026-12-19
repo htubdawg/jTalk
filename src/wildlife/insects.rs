@@ -262,7 +262,7 @@ pub fn snake_hiss(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
     let duration = rng.vary(1.2 + 0.6 * p.size, 0.25);
     let amp = Curve(vec![
         (0.0, 0.0),
-        (rng.range(0.05, 0.15), 1.0),
+        (rng.range(0.12, 0.25), 1.0),
         (0.6, 0.85),
         (1.0, 0.0),
     ]);

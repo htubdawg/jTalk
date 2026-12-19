@@ -7,8 +7,8 @@ call the tool measures:
   f0          median fundamental, Hz (pYIN), voiced calls only
   f0_span     semitones between the 10th and 90th percentile pitch
   hnr         harmonic-to-noise ratio, dB (autocorrelation, Boersma 1993)
-  dominant    frequency of the strongest spectral peak, Hz
-  centroid    spectral centroid, Hz
+  dominant    frequency of the strongest spectral peak above --floor, Hz
+  centroid    spectral centroid above --floor, Hz
   attack      seconds from onset to the loudest frame
   am_rate     strongest amplitude modulation 5-120 Hz (pulse/syllable rate)
 
@@ -34,6 +34,7 @@ import scipy.signal as signal
 import librosa
 
 RATE = 22050
+SPECTRAL_FLOOR = 250.0
 FRAME = 0.01
 
 
@@ -119,9 +120,11 @@ def measure_event(segment, fmin, fmax, pitch=True):
     out = {"duration": len(segment) / RATE}
     spectrum = np.abs(np.fft.rfft(segment * np.hanning(len(segment)), n=1 << 15)) ** 2
     freqs = np.fft.rfftfreq(1 << 15, 1 / RATE)
-    band = freqs > 80
+    # Room rumble and handling noise in field recordings sit below a few
+    # hundred hertz and would drag the spectral measures down.
+    band = freqs > SPECTRAL_FLOOR
     out["dominant"] = float(freqs[band][np.argmax(spectrum[band])])
-    out["centroid"] = float((freqs * spectrum).sum() / spectrum.sum())
+    out["centroid"] = float((freqs[band] * spectrum[band]).sum() / spectrum[band].sum())
     env = envelope(segment)
     out["attack"] = float(np.argmax(env) * FRAME)
     out["am_rate"] = am_rate(segment)
@@ -139,9 +142,9 @@ def measure_event(segment, fmin, fmax, pitch=True):
     return out
 
 
-def measure_file(path, fmin, fmax, pitch=True, drop_db=20.0):
+def measure_file(path, fmin, fmax, pitch=True, drop_db=20.0, min_len=0.04):
     audio = load(path)
-    found = events(audio, drop_db=drop_db)
+    found = events(audio, min_len=min_len, drop_db=drop_db)
     calls = []
     for start, end in found:
         segment = audio[int(start * RATE) : int(end * RATE)]
@@ -154,7 +157,7 @@ def measure_file(path, fmin, fmax, pitch=True, drop_db=20.0):
 KEYS = ["duration", "f0", "f0_span", "hnr", "dominant", "centroid", "attack", "am_rate", "ioi"]
 
 
-def gather(directory, fmin, fmax, pitch, drop_db):
+def gather(directory, fmin, fmax, pitch, drop_db, min_len=0.04):
     files = sorted(
         p
         for p in pathlib.Path(directory).rglob("*")
@@ -163,7 +166,7 @@ def gather(directory, fmin, fmax, pitch, drop_db):
     values = {key: [] for key in KEYS}
     per_file_cv = {key: [] for key in KEYS}
     for path in files:
-        result = measure_file(path, fmin, fmax, pitch, drop_db)
+        result = measure_file(path, fmin, fmax, pitch, drop_db, min_len)
         values["ioi"].extend(v for v in result["ioi"] if v < 3.0)
         for key in KEYS[:-1]:
             column = [c[key] for c in result["calls"] if key in c and np.isfinite(c[key])]
@@ -190,11 +193,15 @@ def main():
     parser.add_argument("--fmax", type=float, default=2000.0)
     parser.add_argument("--no-pitch", action="store_true", help="skip f0 and HNR (insects)")
     parser.add_argument("--drop-db", type=float, default=20.0, help="event threshold below the file peak")
+    parser.add_argument("--min-dur", type=float, default=0.04, help="shortest call, seconds")
     parser.add_argument("--json", help="write the reference quartiles here")
+    parser.add_argument("--floor", type=float, default=250.0, help="ignore spectrum below this, Hz")
     args = parser.parse_args()
+    global SPECTRAL_FLOOR
+    SPECTRAL_FLOOR = args.floor
     pitch = not args.no_pitch
 
-    ref_files, ref = gather(args.dirs[0], args.fmin, args.fmax, pitch, args.drop_db)
+    ref_files, ref = gather(args.dirs[0], args.fmin, args.fmax, pitch, args.drop_db, args.min_dur)
     ref_stats = {key: stats(ref[key]) for key in KEYS}
     if args.json:
         pathlib.Path(args.json).write_text(json.dumps(ref_stats, indent=1))
@@ -206,7 +213,7 @@ def main():
                 print(f"{key:9s} n={s['n']:4d}  q1 {s['q1']:9.3f}  median {s['median']:9.3f}  q3 {s['q3']:9.3f}")
         return
 
-    ren_files, ren = gather(args.dirs[1], args.fmin, args.fmax, pitch, args.drop_db)
+    ren_files, ren = gather(args.dirs[1], args.fmin, args.fmax, pitch, args.drop_db, args.min_dur)
     print(f"references: {len(ref_files)} files; renders: {len(ren_files)} files")
     print(f"{'measure':9s} {'ref q1':>9s} {'ref med':>9s} {'ref q3':>9s} {'render':>9s}  {'spread':>6s}  verdict")
     failures = 0

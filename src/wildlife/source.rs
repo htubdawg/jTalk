@@ -76,8 +76,10 @@ pub struct VocalCall {
     pub wander_cents: f64,
     pub vibrato_hz: f64,
     pub vibrato_cents: f64,
-    /// Noise bandwidth: noise is high-passed here before the tract.
+    /// Noise band: noise is high-passed at the floor and low-passed at the
+    /// ceiling before the tract.
     pub noise_floor_hz: f64,
+    pub noise_ceiling_hz: f64,
 }
 
 impl VocalCall {
@@ -96,6 +98,7 @@ impl VocalCall {
             vibrato_hz: 0.0,
             vibrato_cents: 0.0,
             noise_floor_hz: 300.0,
+            noise_ceiling_hz: 12_000.0,
         }
     }
 }
@@ -155,6 +158,7 @@ pub fn render_vocal(call: &VocalCall, rng: &mut Rng, rate: f64) -> Vec<f64> {
     let mut noise_rng = rng.fork();
     let mut cycle_rng = rng.fork();
     let mut noise_filter = Svf::default();
+    let mut noise_ceiling = [Svf::default(); 2];
     let mut tract: Vec<Svf> = vec![Svf::default(); call.formants.len()];
     let ceiling = call.ceiling.min(rate * 0.45);
     let rough = call.rough;
@@ -192,9 +196,11 @@ pub fn render_vocal(call: &VocalCall, rng: &mut Rng, rate: f64) -> Vec<f64> {
         // Turbulence, strongest when the folds open (pulsed noise).
         let pulse = 0.55 + 0.45 * (TAU * folds.phase).cos();
         let white = noise_rng.signed();
-        let noise = noise_filter.high(white, call.noise_floor_hz, rate)
-            * (rough.noise * (0.6 + 0.6 * harsh))
-            * pulse;
+        let shaped = noise_ceiling.iter_mut().fold(
+            noise_filter.high(white, call.noise_floor_hz, rate),
+            |x, filter| filter.low(x, call.noise_ceiling_hz, rate),
+        );
+        let noise = shaped * (rough.noise * (0.6 + 0.6 * harsh)) * pulse;
         let source = voice * sub_gain * folds.cycle_amp + noise * 1.7;
         let mut sample = source * call.direct;
         for (formant, filter) in call.formants.iter().zip(&mut tract) {
@@ -286,10 +292,10 @@ pub fn fade_edges(samples: &mut [f64], fade_in: f64, fade_out: f64, rate: f64) {
     let length = samples.len();
     let fade_in = ((fade_in * rate) as usize).min(length / 2);
     let fade_out = ((fade_out * rate) as usize).min(length / 2);
-    for index in 0..fade_in {
-        samples[index] *= 0.5 - 0.5 * (PI * index as f64 / fade_in as f64).cos();
+    for (index, sample) in samples[..fade_in].iter_mut().enumerate() {
+        *sample *= 0.5 - 0.5 * (PI * index as f64 / fade_in as f64).cos();
     }
-    for index in 0..fade_out {
-        samples[length - 1 - index] *= 0.5 - 0.5 * (PI * index as f64 / fade_out as f64).cos();
+    for (index, sample) in samples[length - fade_out..].iter_mut().rev().enumerate() {
+        *sample *= 0.5 - 0.5 * (PI * index as f64 / fade_out as f64).cos();
     }
 }

@@ -8,52 +8,57 @@ use super::source::{Formant, Rough, VocalCall, render_vocal, render_whistle};
 /// One caw. `harsh` 0 is the clearer "kaa" of the large-billed crow, 1 the
 /// rolled "graa" of the carrion crow.
 fn one_caw(rng: &mut Rng, harsh: f64, arousal: f64, rate: f64) -> Vec<f64> {
-    let duration = rng.vary(lerp(0.38, 0.42, harsh) * (1.1 - 0.3 * arousal), 0.18);
-    let mean = rng.vary(lerp(650.0, 520.0, harsh), 0.1);
+    // Targets (crow recordings): caws about 0.2-0.45 s, energy in one band
+    // at 1.3-2.2 kHz, below 900 Hz about 16 dB down and 3-6 kHz about 14 dB
+    // down, HNR around 2 dB. A 160 Hz source matched those numbers but was
+    // heard as a buzz (classifier: "fart", "fly"); about 500 Hz is heard as
+    // a caw.
+    let duration = rng.vary(lerp(0.34, 0.4, harsh) * (1.1 - 0.3 * arousal), 0.38);
+    let mean = rng.vary(lerp(540.0, 450.0, harsh), 0.15);
     let f0 = Curve(vec![
-        (0.0, mean * rng.range(0.8, 0.9)),
-        (rng.range(0.15, 0.3), mean * rng.range(1.0, 1.08)),
-        (0.75, mean * rng.range(0.92, 1.0)),
-        (1.0, mean * rng.range(0.75, 0.85)),
+        (0.0, mean * rng.range(0.85, 0.95)),
+        (rng.range(0.15, 0.3), mean * rng.range(1.0, 1.1)),
+        (0.75, mean * rng.range(0.92, 1.02)),
+        (1.0, mean * rng.range(0.75, 0.9)),
     ]);
     let amp = Curve(vec![
         (0.0, 0.0),
-        (rng.range(0.05, 0.1), 0.9),
-        (0.3, 1.0),
-        (0.75, 0.85),
+        (rng.range(0.08, 0.2), 0.9),
+        (0.35, 1.0),
+        (0.75, 0.8),
         (1.0, 0.0),
     ]);
-    // The beak opens through the caw and closes at the end; the throat and
-    // beak resonances rise as it opens.
+    // The beak opens through the caw and closes at the end; the resonance
+    // rises as it opens.
+    let band = rng.vary(lerp(1700.0, 1550.0, harsh), 0.12);
     let open = |hz: f64, shift: f64| {
         Curve(vec![
-            (0.0, hz),
-            (0.25, hz * (1.0 + shift)),
-            (0.8, hz * (1.0 + 0.8 * shift)),
-            (1.0, hz),
+            (0.0, hz * (1.0 - shift)),
+            (0.3, hz),
+            (0.8, hz * (1.0 - 0.3 * shift)),
+            (1.0, hz * (1.0 - shift)),
         ])
     };
     let mut call = VocalCall::new(duration, f0, amp);
     call.formants = vec![
-        Formant::new(open(rng.vary(1250.0, 0.06), 0.25), 380.0, 1.0),
-        Formant::new(open(rng.vary(2300.0, 0.06), 0.12), 520.0, 0.75),
-        Formant::new(open(3500.0, 0.05), 700.0, 0.4),
-        Formant::new(Curve::flat(5000.0), 1200.0, 0.15),
+        Formant::new(open(band, 0.15), rng.range(250.0, 400.0), 1.0),
+        Formant::new(open(band * 1.3, 0.1), 450.0, 0.35),
+        Formant::new(open(band * 0.75, 0.15), 300.0, 0.2),
     ];
-    call.direct = 0.03;
-    call.tilt = lerp(1.0, 0.75, harsh);
-    call.ceiling = 9000.0;
+    call.direct = 0.0;
+    call.tilt = 0.4;
+    call.ceiling = 8000.0;
     call.rough = Rough {
-        jitter: 0.03,
-        shimmer: 0.15,
-        subharmonic: lerp(0.25, 0.6, harsh),
+        jitter: rng.range(0.012, 0.03),
+        shimmer: 0.14,
+        subharmonic: rng.range(0.0, lerp(0.2, 0.3, harsh)),
         sub_ratio: if rng.chance(0.25) { 3.0 } else { 2.0 },
-        chaos: lerp(0.45, 0.85, harsh) + 0.2 * arousal,
-        noise: lerp(0.25, 0.45, harsh),
+        chaos: rng.range(0.4, 1.2) * (lerp(0.08, 0.25, harsh) + 0.1 * arousal),
+        noise: rng.range(0.6, 1.4) * lerp(0.12, 0.25, harsh),
     };
     call.harsh = Curve(vec![(0.0, 0.8), (0.3, 1.0), (1.0, 0.85)]);
     call.wander_cents = 40.0;
-    call.noise_floor_hz = 500.0;
+    call.noise_floor_hz = 600.0;
     render_vocal(&call, rng, rate)
 }
 
@@ -67,8 +72,8 @@ fn caw_bout(rng: &mut Rng, harsh: f64, p: &Params, alarm: bool, rate: f64) -> Ve
         // Later caws in a bout are a little softer.
         let gain = rng.range(0.8, 1.0) * (1.0 - 0.06 * index as f64);
         mix_at(&mut out, &caw, at, gain, rate);
-        let gap = if alarm { 0.12 } else { 0.3 };
-        at += caw.len() as f64 / rate + rng.vary(gap, 0.3);
+        let gap = if alarm { 0.15 } else { 0.42 };
+        at += caw.len() as f64 / rate + rng.vary(gap, 0.45);
     }
     out
 }

@@ -1,6 +1,6 @@
 # Realistic wildlife calls for jSword: complete plan
 
-Status: planned, no renderer code yet.
+Status: first pass built (engine, 43 sounds, tools); see [wildlife-status.md](wildlife-status.md). Nothing has passed the blind test yet.
 
 The species and sounds come from the jSword repository (branch
 `claude-branch-five`, 2026-12-18): `docs/ANIMALS.md`, which lists every

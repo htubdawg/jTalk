@@ -500,7 +500,7 @@ pub fn render_call(
     // Mix the sound's identity into the seed, so seed 3 of the bark and seed
     // 3 of the growl are unrelated.
     let mut hash = 0xcbf2_9ce4_8422_2325_u64;
-    for byte in kind.bytes().chain([b'/']).chain(sound.bytes()) {
+    for byte in kind.bytes().chain(*b"/").chain(sound.bytes()) {
         hash = (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
     }
     let mut rng = Rng::new(options.seed ^ hash);

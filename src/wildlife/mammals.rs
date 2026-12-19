@@ -64,41 +64,52 @@ fn one_bark(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
     let (s, a) = (p.size, p.arousal);
     let duration = rng.vary(lerp(0.15, 0.165, s) * (1.05 - 0.1 * a), 0.2);
     let mean = rng.vary(lerp(590.0, 495.0, s) * (0.9 + 0.2 * a), lerp(0.24, 0.12, s));
-    let rise = rng.range(0.15, 0.35);
+    // A bark is explosive: the mouth snaps open, loudness peaks within a
+    // few tens of milliseconds and then decays while the mouth closes, so
+    // the resonances sweep up and back down (a "∧" in the spectrogram).
+    let rise = rng.range(0.08, 0.16);
     let f0 = Curve(vec![
-        (0.0, mean * rng.range(0.78, 0.98)),
-        (rise, mean * rng.range(1.0, 1.08)),
-        (0.75, mean * rng.range(0.97, 1.01)),
-        (1.0, mean * rng.range(0.75, 0.93)),
+        (0.0, mean * rng.range(0.8, 0.95)),
+        (rise, mean * rng.range(1.02, 1.1)),
+        (0.5, mean * rng.range(0.97, 1.02)),
+        (1.0, mean * rng.range(0.72, 0.88)),
     ]);
-    let top = rng.range(0.15, 0.35);
+    let top = rng.range(0.3, 0.6);
     let amp = Curve(vec![
         (0.0, 0.0),
-        (0.04, rng.range(0.4, 0.7)),
+        (0.12, rng.range(0.6, 0.9)),
         (top, 1.0),
-        (0.6, rng.range(0.7, 0.9)),
-        (0.85, 0.35),
+        (0.4, rng.range(0.6, 0.8)),
+        (0.7, rng.range(0.25, 0.4)),
         (1.0, 0.0),
     ]);
-    let open = rng.range(0.5, 1.5);
+    let open = rng.range(0.7, 1.4);
     let mouth = Curve(vec![
         (0.0, 0.0),
         (rise, open),
-        (0.7, open * rng.range(0.5, 0.8)),
-        (1.0, 0.2),
+        (0.35, open * rng.range(0.8, 0.95)),
+        (0.8, open * 0.3),
+        (1.0, 0.0),
     ]);
-    let base = tube(rng.vary(dog_tract(s), 0.05), 5);
+    // Resonances measured by LPC on dog barks: about 0.85, 1.7 and 2.6 kHz,
+    // spaced 1:2:3 rather than the 1:3:5 of a uniform tube; the open mouth
+    // and jaw make a barking dog's tract far from uniform.
+    let scale = rng.vary(lerp(1.0, 0.85, s), 0.05);
+    let base: Vec<f64> = [850.0, 1700.0, 2600.0, 3500.0, 4400.0]
+        .iter()
+        .map(|f| f * scale)
+        .collect();
     let mut call = VocalCall::new(duration, f0, amp);
     call.formants = mouth_formants(
         &base,
         &mouth,
-        &[0.5, 0.2, 0.08, 0.04, 0.02],
-        &[170.0, 230.0, 310.0, 400.0, 500.0],
-        &[1.0, rng.range(0.4, 0.8), 0.35, 0.2, 0.1],
+        &[0.27, 0.35, 0.15, 0.06, 0.03],
+        &[250.0, 350.0, 450.0, 550.0, 650.0],
+        &[1.0, rng.range(0.35, 0.6), 0.12, 0.05, 0.02],
     );
     call.direct = 0.0;
-    call.tilt = rng.range(1.1, 1.9) + 0.3 * (1.0 - s);
-    call.ceiling = 9000.0;
+    call.tilt = rng.range(0.45, 0.8);
+    call.ceiling = 5000.0;
     let harsh = lerp(0.15, 0.55, s) + 0.2 * a;
     call.rough = Rough {
         jitter: 0.015,
@@ -110,11 +121,13 @@ fn one_bark(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
         },
         sub_ratio: 2.0,
         chaos: rng.range(0.2, 1.0) * harsh * 2.0,
-        noise: rng.range(0.3, 2.2) * harsh * 1.4,
+        noise: rng.range(0.3, 2.2) * harsh * 0.7,
     };
-    call.harsh = Curve(vec![(0.0, 0.8), (rise, 1.0), (1.0, 0.8)]);
+    // The opening burst is noisy; the voice then steadies.
+    call.harsh = Curve(vec![(0.0, 3.0), (rise, 1.2), (0.5, 0.9), (1.0, 1.1)]);
     call.wander_cents = 15.0;
     call.noise_floor_hz = 200.0;
+    call.noise_ceiling_hz = 2500.0;
     render_vocal(&call, rng, rate)
 }
 
@@ -491,11 +504,13 @@ pub fn cat_purr(rng: &mut Rng, _p: &Params, rate: f64) -> Vec<f64> {
 }
 
 pub fn cat_hiss(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
-    let duration = rng.vary(0.9, 0.25);
+    let duration = rng.vary(1.2, 0.25);
+    // A hiss is a forced out-breath: it swells over a tenth of a second or
+    // more. An instant onset is heard as a whip or a slap.
     let amp = Curve(vec![
         (0.0, 0.0),
-        (rng.range(0.03, 0.08), 1.0),
-        (0.6, 0.8),
+        (rng.range(0.12, 0.25), 1.0),
+        (0.6, 0.85),
         (1.0, 0.0),
     ]);
     let centre = Curve(vec![
@@ -503,9 +518,9 @@ pub fn cat_hiss(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
         (0.2, rng.range(4500.0, 6500.0)),
         (1.0, 4000.0),
     ]);
-    let mut hiss = render_hiss(duration, &amp, &centre, 3500.0, 0.25, rng, rate);
-    // A threatening cat often spits: a sharp burst at the start.
-    if rng.chance(0.3 + 0.4 * p.arousal) {
+    let mut hiss = render_hiss(duration, &amp, &centre, 3500.0, 0.1, rng, rate);
+    // A very aroused cat sometimes spits: a burst at the start.
+    if rng.chance(0.25 * p.arousal) {
         let spit_amp = Curve(vec![(0.0, 0.0), (0.05, 1.6), (0.4, 0.3), (1.0, 0.0)]);
         let spit = render_hiss(
             0.12,
