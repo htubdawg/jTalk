@@ -1,221 +1,186 @@
 # Handoff: improving the jTalk dialogue voice
 
-Branch: `claude-branch-one`, started from `gpt-branch-one` (44334c4). Everything
-below is committed and pushed there.
+Branch `claude-branch-one` (started from `gpt-branch-one`, 44334c4). Work only
+on this branch. Everything below is committed and pushed. Last updated after
+session 4 (nasals).
+
+## Start here
+
+1. Read "Working with the user" and "Where things stand".
+2. A fresh container has none of the research files. Run the setup in
+   "Fresh container setup" before measuring anything.
+3. The open lead is the nasal murmur (see "Next step").
 
 ## Working with the user
 
-* The user listens to the **desktop app** voice and does not want to analyse
-  anything. Do not ask descriptive questions ("which word sounds off?").
-* Listening rounds are nearly used up. The user said most rounds "sound
-  identical or worse" and asked us to "figure it out yourself". Work from
-  measurements. Only send audio when a change is large and measured, and then
-  a single two-clip page, never a long series of rounds.
-* What the user wants: keep the robotic character, but remove the **"harsh
-  static"**, the **"choppy flow through sentences"**, and now explicitly the
-  **"horrible broken kazoo buzzing"**.
-* Pick-one pages: `tools/score/choices.py` (renders, LUFS match, shuffled
-  letters, `key.json`). They are created as private artifacts with
-  `publish_files`.
+* The user listens to the **desktop app** voice (dialogue, `--breath 0.73
+  --jitter 0 --oversample`). They want it to keep its robotic character.
+* They will not analyse audio or describe what they hear in open questions.
+  A **short closed question works**: asked "name the word in sentence three
+  that sounds worst", they answered "mom, made, monday", and that led
+  straight to the one change they heard as better. When rounds keep coming
+  back "sounds the same", ask for the worst word or line rather than guessing.
+* They say "sounds the same" to most changes. Do not run long series of
+  listening rounds. Send audio only for a large, measured change, or one
+  aimed at something they named. One page per round, two or three takes.
+* Read their words literally. "Phrase still needs work" meant **sentence
+  three** of the page, not prosodic phrasing; an hour went to the wrong reading.
+* Pages: `tools/score/choices.py` renders, matches loudness and shuffles the
+  letters (`key.json` holds the key; vary `--seed` so the new take is not
+  always on the same letter). Add a `claude:search` meta tag, then create a
+  private artifact with `publish_files` (index.html plus `audio/*.wav`).
+  Record which letter is which in this file.
 
-## What is now the default (dialogue only, singing untouched)
+## Where things stand
 
-| Change | Where | Evidence |
+The user's complaints, in order raised:
+
+| Complaint | State |
+| --- | --- |
+| "Harsh static" | Fixed earlier (consonant turbulence −12 dB, rounded frication) |
+| "Horrible broken kazoo buzzing" | Came from `BRIGHT_VOICE` (off). In a blind A/B the user heard no buzz in the default voice |
+| "Choppy flow through sentences" | Unresolved by ear. Everything tried sounded the same; user near indifferent. Do not reopen unless they do |
+| Sentence three: "mom, made, monday" | Nasals ×2 picked as "slightly better" and applied. Room left (below) |
+
+Sentence three is "My mom made noodles on Monday morning. Let me know when
+you are ready." It is line index 8 of `tune.py`'s 12 lines.
+
+## Current dialogue defaults (singing untouched)
+
+| Setting | Where | Evidence |
 | --- | --- | --- |
 | Consonant turbulence −12 dB, rounded frication | `consonant_gain`, frication smoothing | User picked "less static" |
 | Desktop: jitter 0, oversampling | `src/desktop/windows.rs` | User picked "steady" |
-| Nasal release at the velum (no zero sweep) | `velum_*` in `render_voiced` | User picked it; removed the wah on "north" |
-| Formant transitions 12 ms plus vowel arc 0.4 | `DIALOGUE_FORMANT_SECONDS`, `VOWEL_ARC` | Consonants 37 → 47 of 62, DNSMOS +0.09 on 50 cases; F2 frozen 20% → 16% (reference 6%) |
-| Nasal murmur ring (×3) | `NASAL_PRESENCE` | Tied; Whisper now hears "on Monday" |
-| N ring at 800/2800 Hz, 0.6 | nasal ring | N heard as N 6/6 (was L); sounds the same |
-| Nasal voicing ×2 | `NASAL_VOICE` | Listener: slightly better on mom/made/Monday |
-| Open quotient 0.55 → 0.67, breath ×0.75 | `open_quotient`, `breath_level` | DNSMOS 2.77 → 2.87 on 12 lines, WER down |
+| Nasal release at the velum (no zero sweep) | `velum_*` in `render_voiced` | User picked it; removed the "wah" on "north" |
+| Open quotient 0.67, breath ×0.75 | `open_quotient`, `breath_level` | DNSMOS +0.10 on 12 lines, WER down |
+| Formant glide 12 ms + `VOWEL_ARC` 0.4 | `src/synth.rs` | Consonants identified 37 → 47 of 62, DNSMOS +0.09; "sounds the same" |
+| Nasal ring ×3 (`NASAL_PRESENCE`); N ring at 800/2800 Hz, level 0.6 | nasal ring in `render_voiced` | M no longer heard as B; N heard as N 6/6 (was L at 1.4/2.5 kHz); "sounds the same" |
+| `NASAL_VOICE` 2.0 (M, N, NG voicing) | profile table | **User: "B slightly better"** (×2 over ×3 and ×1). WER 0.153 → 0.148, DNSMOS 2.87 → 2.79 |
 
-## Switched-off experiments in `src/synth.rs`
+DNSMOS has disagreed with the listener on nasals; the listener wins.
 
-* `BRIGHT_VOICE`: F4 to F6 at 3.5/4.5/5.5 kHz with narrow bandwidths, five
-  higher poles (6.1 to 10.1 kHz), breath noise kept under 4.5 kHz. Brings the
-  vowel spectrum close to the reference (band error 87 → 18 dB). Costs Whisper
-  confidence on the minimal pairs (0.645 → 0.571). The user heard it as a
-  "broken kazoo": brightening exposes the buzz below.
-* `CYCLE_JITTER_CENTS` (scaled by breath through `CYCLE_JITTER_BREATH`):
-  cycle-to-cycle irregularity. At 30 it brings the 1.5–5 kHz harmonic depth
-  to the reference with no loss on intelligibility, but in a blind A/B the
-  user heard **no buzz in either take** and slightly preferred the take
-  without it. So the current default does not buzz audibly; the "kazoo"
-  came from `BRIGHT_VOICE`. The buzz metric does not predict preference here.
-* `CYCLE_SHIMMER`: cycle-to-cycle amplitude irregularity for dialogue
-  (0.08 measured slightly worse on DNSMOS).
+## Next step: a brighter nasal murmur
 
-## The key finding: the buzz is measurable
+Murmur level minus the following vowel, dB, on sentence three
+(`tools/score/research/nasal.py`):
 
-`tools/score/research/buzz.py` measures harmonic peak-to-valley depth per band
-on voiced frames. High depth means a too-perfect pulse train, which is the kazoo.
+| Take | 0–0.4 kHz | 0.4–1.2 kHz | 1.2–2.5 kHz | 2.5–5 kHz | Nasals right |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Reference | 0.0 | −6.9 | −10.4 | −12.0 | 14/14 |
+| jTalk ×1 (before) | −11.3 | −31.5 | −28.5 | −24.2 | 12/14 |
+| jTalk ×2 (now) | −5.3 | −25.5 | −22.5 | −18.2 | 13/14 |
+| jTalk ×3 (rejected) | −1.8 | −22.0 | −18.9 | −14.7 | 11/14 |
 
-| Band | 0.5–1.5k | 1.5–2.5k | 2.5–3.5k | 3.5–5k |
-| --- | ---: | ---: | ---: | ---: |
-| Reference (Piper lessac) | 16.0 | 6.6 | 3.7 | 2.2 |
-| jTalk now | 26.5 | 15.7 | 10.7 | 7.2 |
-| `CYCLE_JITTER_CENTS` 30 | 20.2 | 9.1 | 4.7 | 3.0 |
-| `CYCLE_JITTER_CENTS` 40 | 17.9 | 6.4 | 2.3 | 2.1 |
+Louder overall (×3) was not preferred and cost DNSMOS 0.10. The gap is in
+the **mid bands**: jTalk's murmur is 15–20 dB too dull above 400 Hz, so a
+nasal still sounds like a muffled hole. Ideas, in order:
 
-DNSMOS and WER on the 12 tuning lines (desktop settings):
+1. Raise only the mid bands of the murmur: more `NASAL_PRESENCE` ring for M
+   (1050/2200 Hz) and N (800/2800 Hz), or wider oral bandwidths during the
+   murmur (`NASAL_DAMP` was tried as research only: helped DNSMOS, not N).
+   Keep N's ring off L's formants (1.25, 2.6 kHz) or N turns into L again.
+2. Check with `nasal.py` (aim: mid bands near −7 to −12 dB, nasals 14/14),
+   then `tune.py` (12 lines) and `score.py compare` (50 cases).
+3. One page of sentence three: current against the brighter murmur.
 
-| Setting | OVRL | WER | Word prob |
-| --- | ---: | ---: | ---: |
-| Off | 2.874 | 0.057 | 0.885 |
-| 20 cents | 2.873 | 0.062 | 0.885 |
-| 30 cents | 2.876 | 0.069 | 0.878 |
-| 40 cents | 2.845 | 0.053 | 0.884 |
-| 30 cents + shimmer 0.08 | 2.840 | 0.062 | 0.881 |
+## Switched-off experiments (all `false` / `0.0`, bit-identical when off)
 
-## Session 2 results (cycle jitter on, brightness retried)
+* `src/synth.rs`:
+  * `BRIGHT_VOICE`: upper formants 3.5/4.5/5.5 kHz plus poles 6.1–10.1 kHz.
+    Matches the reference vowel spectrum, but the high poles lift stop
+    bursts (K read as T) and cost 7 of 62 consonants. Gating by voicing made
+    B/D/G read as P/T/K. Upper formants alone are neutral. The "kazoo".
+  * `CYCLE_JITTER_CENTS` (30 suggested, scaled by breath via
+    `CYCLE_JITTER_BREATH`, so Robot stays periodic): brings 1.5–5 kHz
+    harmonic depth to the reference, no intelligibility loss. User slightly
+    preferred without it.
+  * `CYCLE_SHIMMER`: slightly worse on DNSMOS.
+* `src/english.rs`: `STRONG_RHYTHM` (stressed vowels ×1.3, function words
+  ×0.62), `SHORT_PAUSES` (0.08 s / 0.03 s). `src/prosody.rs`: `WIDE_ARCS`
+  (hat contour with 3× pitch range). In a four-way pick the user chose
+  "current or short pauses". The reference pauses longer than jTalk
+  (250–400 ms against 110–235 ms), so short pauses were not applied.
 
-Desktop settings; "pairs" means `--group pairs --group stops` (34 cases).
+## Measured and not audible, or no effect (do not retry blindly)
 
-| Variant (all with jitter 30) | Pairs consonants (of 62) | Pairs word prob | 12-line WER | Vowel band error |
-| --- | ---: | ---: | ---: | ---: |
-| Default (no jitter, not bright) | 37 | 0.645 | 0.057 | 95 |
-| Jitter 30 | 37 | 0.646 | 0.062 | 95 |
-| Jitter 36 | 38 | 0.646 | 0.042 | 93 |
-| Bright, full | 30 | 0.581 | 0.032 | 20 |
-| Bright, upper F4–F6 only | 36 | 0.653 | 0.046 | 101 |
-| Bright, higher poles only | 34 | 0.597 | — | — |
-| Bright, poles gated by voicing | 29 | 0.589 | 0.058 | 28 |
-| Bright, poles mixed 50 % / 30 % | 30 / 33 | 0.602 / 0.610 | 0.036 / 0.036 | 43 / 57 |
+Source presence shelf, F1–F3 bandwidths, F4–F6 bandwidths, pulse skew,
+rounded closure (worse), formant time 12–100 ms alone (slow glides wreck
+WER), two-stage formant follower, linear vowel arc (cancels out), nasal ring
+level, consonant level ×0.5–1.6, source tilt, aspiration level, breath level
+(×4–8 reduces low-band buzz but adds noise), breath cutoff, tighter timing,
+smoother joins, contextual timing, connected articulation, preview prosody,
+sentence "hat" pitch, function-word reduction, slower speed, room tail.
 
-* The higher poles cost the consonants: they lift the burst so K reads as T
-  ("rock", "lock"). Gating them by voicing made B/D/G read as P/T/K instead
-  (brightness arriving late reads as a late voice onset). Wider F4–F6
-  bandwidths (×2 to ×4) and wider pole bandwidths gave nothing. Kept off.
-* Jitter 36 matches the upper bands best but doubles the pairs DNSMOS drop
-  (−0.06 against −0.03), so 30 was applied.
-* Low band (0.5–1.5 kHz) is still 19.8 against 15.8. Breath ×4 gives 18.6,
-  ×8 gives 16.7 but DNSMOS −0.057 (more noise; the user disliked "static").
-  The breath lowpass cutoff had no effect at desktop settings. Not applied.
-* Note: `tune.py` restores `src/synth.rs` from its research base, not from
-  git. Run `git checkout src/synth.rs` after a sweep.
-
-## Session 3: choppy flow
-
-Measured against the reference (12 tuning lines, desktop settings):
-
-| Measure | Reference | jTalk before | Verdict |
-| --- | ---: | ---: | --- |
-| Voicing breaks per second | 3.75 | 2.45 | jTalk smoother |
-| Pitch step where voicing resumes (st) | 3.8 | 1.0 | jTalk smoother |
-| Word duration share, correlation | | 0.97 | close (function words ×1.11, final ×0.93) |
-| Syllable interval variation (CV) | 0.42 | 0.29 | jTalk more even |
-| F2 frozen (Praat formants, `motion.py`) | 6% | 20% | **jTalk static** |
-| F2 speed, 90th percentile (Hz/ms) | 20.9 | 12.9 | jTalk slower |
-
-* MFCC flux (`flow.py`) said the same but is confounded: cycle jitter alone
-  lowered its plateau share. `motion.py` (formant tracks) is not.
-* Pitch movement (vibrato), formant follower shape (two stages) and slower
-  glides did not unfreeze vowels; slower glides wrecked WER.
-* Fix: `VOWEL_ARC` pulls each vowel toward the previous sound's formants at
-  its start and the next sound's at its end, quadratic, gone by mid-vowel.
-  A linear pull across the whole vowel cancels out (frozen 24%) and costs
-  DNSMOS 0.1. The 12 ms follower supplies the consonant gain (alone: +8
-  consonants, but frozen 33%); the arc keeps vowels moving.
-* Pairs, separately: arc alone +1 consonant; 12 ms alone +8; both +10.
-* Listening (artifact `e2a9b9b4-cab6-4171-81df-6e873c04cded`, A = after, B = before):
-  **"sounds the same"**. Kept for the consonant and DNSMOS gains. Frozen
-  formants are measurable but not what the user hears as choppy.
-
-## Session 3b: four-way flow probe
-
-The hat (smoothing the word-by-word pitch zigzag) was already tried and
-dropped, so instead one diagnostic page with strong single changes, all
-switches off in the code: `STRONG_RHYTHM` and `SHORT_PAUSES`
-(`src/english.rs`), `WIDE_ARCS` (`src/prosody.rs`, hat plus three times the
-pitch range). Artifact `fed3e22c-7f12-4c83-b06f-387017885f6d`:
-**A = rhythm, B = pitch (wide arcs), C = current, D = short pauses.**
-Result: "C or D" (current or short pauses); rhythm and wide pitch arcs not
-chosen. The reference pauses longer than jTalk at punctuation (longest
-internal silence 250-400 ms against 110-235 ms), so short pauses move away
-from natural and were not applied. All three switches stay off. The user is
-now close to indifferent on flow; further flow work has weak evidence.
-
-## Session 4: "phrase three" (My mom made noodles on Monday morning...)
-
-The user meant sentence three of the current-voice page. A phoneme
-recognizer, forced to choose among sonorants (m n ŋ l ɹ w j) for each nasal
-slot, heard the reference's six N's as N and jTalk's as L L L L L M. The
-nasal ring for N sat at 1.4 and 2.5 kHz, on L's formants (1.25, 2.6 kHz).
-N now rings at 800 Hz and 2.8 kHz at 0.6 level: N 6/6, nasals 12/14 (from
-7/14). Damping oral bandwidths during the murmur (`NASAL_DAMP`, research
-only) helped DNSMOS but not N. 50 cases: target words 8 → 12, WER 0.180 →
-0.153, DNSMOS same, consonants 47 → 44 (stop pairs, likely noise).
-Measure: `score.identify_consonants` with `CONSONANT_CLASSES` patched to one sonorant class.
-Listening page: artifact `6a3913f0-2384-4ed3-bd88-8a0283bee850`, A = before, B = after:
-**"sounds the same"**. Kept for the measured gain. What the user hears in sentence
-three is still unidentified.
-
-## Session 4b: mom, made, Monday
-
-The user named the bad words: mom, made, Monday. All follow another nasal
-("mom made", "on Monday"); "my" and "morning" do not. Murmur level minus the
-following vowel (0-0.4k, 0.4-1.2k, 1.2-2.5k, 2.5-5k): reference -0.3 / -8.3 /
--12.1 / -10.3 dB, jTalk -11.3 / -31.5 / -28.5 / -24.2. Nasals are near
-silent holes. `NASAL_VOICE` scales M/N/NG voicing (off = 1.0): ×2 gives
--5.3 / -25.5 / -22.5 / -18.2, ×3 gives -1.8 / -22.0 / -18.9 / -14.7.
-×3 on 50 cases: WER 0.153 → 0.148, consonants same, DNSMOS -0.10.
-Page `4a13ec8a-ad92-4896-9df6-6c21639d474a`: **A = ×3, B = ×2, C = current.**
-Result: "maybe B is slightly better", the first preference for a change in
-several rounds. ×2 is now the default. 50 cases at ×2: WER 0.153 → 0.148,
-target words 12 → 13, consonants same, DNSMOS 2.87 → 2.79 (DNSMOS disagrees
-with the listener here). Mid-band murmur is still 10-15 dB under the
-reference; raising it (a brighter murmur, not just a louder one) is the
-natural next step if the user wants more on these words.
-
-## Suggested next steps
-
-1. Flow: no listening round has found an audible improvement (jitter, vowel
-   arc, hat, rhythm, pitch range, pauses). Do not spend more rounds on it
-   unless the user raises it again.
-2. Brightness only with a consonant-safe design (see Session 2).
-
-## Things that measured as no effect (do not retry blindly)
-
-Source presence shelf, F1–F3 bandwidth scale, F4–F6 bandwidths alone, pulse
-skew, rounded closure (worse), formant time 12–50 ms, nasal ring level,
-consonant level ×0.5–1.6, extra source tilt, F1 bandwidth, aspiration level,
-tighter timing, smoother joins, sentence "hat" pitch, function-word reduction,
-preview prosody, slower speed, room tail. Loudness flow (gaps, abrupt changes)
-is already close to the reference.
+Flow facts (12 lines, against the reference): voicing breaks and pitch
+steps are smoother than natural; word durations correlate 0.97; loudness
+flow is close; syllable rhythm is more even (CV 0.29 against 0.42); F2 is
+frozen 16% of voiced time (reference 6%, 20% before `VOWEL_ARC`).
 
 ## Tools
 
-* `tools/score/score.py compare --baseline REV --desktop` renders the 50
-  cases with desktop settings. `run --desktop --group pairs --group stops`
-  gives Whisper word probabilities.
-* `tools/score/research/`: research scripts. They read and write under
-  `$JTALK_RESEARCH` (default `target/research`).
-  * `tune.py '{"CONST": value}'` patches `f64` constants in a copy of
-    `src/synth.rs` saved as `$JTALK_RESEARCH/tune-base.rs`, builds into
-    `target/tune`, and scores 12 lines (DNSMOS, WER). Results are cached.
-  * `shape.py`: loudness flow and band levels against the reference.
-  * `vowels.py`: vowel-frame band spectrum.
-  * `buzz.py`: harmonic depth.
-  * `specfit.py`: spectral fit (base file `spec-base.rs`).
-* Reference voice, for measurement only (never shown to the user):
+Python: `/opt/jtalk-score/bin/python -I`. Tests: `cargo test` (33),
+`cargo clippy --all-targets`, `cargo fmt --check`.
 
-  ```bash
-  /opt/jtalk-score/bin/pip install piper-tts
-  ```
+* `tools/score/score.py compare --baseline REV --desktop` scores 50 cases
+  (Whisper WER and word probability, DNSMOS, forced-choice consonant ID on
+  minimal pairs). `--group pairs --group stops` for the 34 pair cases.
+* `tools/score/research/` (writes under `$JTALK_RESEARCH`, default
+  `target/research`):
+  * `tune.py '{"CONST": value}'`: patches `f64` constants in
+    `$JTALK_RESEARCH/tune-base.rs`, builds into `target/tune`, scores the 12
+    lines. Cached. **It writes the research base into `src/synth.rs` and
+    restores the base, not git**: copy `src/synth.rs` to `tune-base.rs`
+    first, and run `git checkout src/synth.rs` after a sweep. A switch must
+    be an `f64` const to sweep (wrap bools as `X > 0.5`).
+  * `nasal.py`: murmur levels and nasal identification on sentence three
+    (see "Next step"). `--tune '{...}'` renders through `tune.py`.
+  * `motion.py`: formant motion (Praat): share of voiced time with F2
+    frozen, F2 speeds. Not fooled by source jitter.
+  * `flow.py`: voicing breaks, pitch steps, MFCC flux, rhythm. Flux is
+    confounded by source irregularity; prefer `motion.py`.
+  * `buzz.py`: harmonic peak-to-valley depth per band (the kazoo measure).
+  * `shape.py`, `vowels.py`, `specfit.py`: loudness flow, vowel spectrum, fit.
+  * `guide.py`: a guide file giving a jTalk plan the reference voice's word
+    timing, pauses and pitch (built for a phrasing probe that was not run).
+  * `dump/`: a small Rust helper. `dump TEXT legacy` prints phones,
+    `... legacy words` word cues, `... legacy pitch` pitch targets,
+    `... legacy render GUIDE OUT.wav` renders (empty GUIDE = the CLI's exact
+    output). Second argument `ctx` uses contextual timing.
+* To check a switched-off experiment is bit-identical, compare
+  `jtalk speak "..." --breath 0.73 --jitter 0 --oversample` against the
+  previous build (`target/score/bin/<rev>/jtalk`). Guard any new random draw
+  with the switch, or all later noise shifts.
 
-  The model files are `en_US-lessac-medium.onnx` and its `.json`, from
-  `huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/`.
-  Put them in `$JTALK_RESEARCH/ref/`. `shape.py` renders `ref/line*.wav` itself.
-* Python environment: `/opt/jtalk-score/bin/python -I`.
-* Tests: `cargo test` (33), `cargo clippy --all-targets`, `cargo fmt --check`.
-* Check that a switched-off experiment is bit-identical to the previous build:
+## Fresh container setup
 
-  ```bash
-  jtalk speak "Where did you find the map?" --breath 0.73 --jitter 0 --oversample
-  ```
+```bash
+/opt/jtalk-score/bin/pip install piper-tts onnx praat-parselmouth
+```
 
-  Compare the output with the earlier build's. A random draw added to the
-  generator stream shifts all later noise, so guard it with a check that the
-  experiment is on.
+```bash
+mkdir -p target/research/ref && for f in en_US-lessac-medium.onnx en_US-lessac-medium.onnx.json; do curl -sSL -o target/research/ref/$f https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/$f; done
+```
+
+```bash
+(cd tools/score/research/dump && CARGO_TARGET_DIR=../../../../target/dumpbuild cargo build --release)
+```
+
+Render the reference for the 12 tuning lines as `target/research/ref/line0.wav`
+… `line11.wav` (text from `LINES` in `tune.py`), with
+`python -m piper -m target/research/ref/en_US-lessac-medium.onnx -f OUT`
+reading the line on stdin. Copy `src/synth.rs` to
+`target/research/tune-base.rs` before using `tune.py`. Hugging Face rate-
+limits model downloads; once the Whisper and phoneme models are cached, set
+`HF_HUB_OFFLINE=1`. The reference voice is for measurement only; never put
+it on a page for the user.
+
+## Listening pages so far (private artifacts)
+
+| Page | Takes | Verdict |
+| --- | --- | --- |
+| `cd87d13e…` buzz | A current, B cycle jitter 30 | Neither buzzes; A slightly |
+| `e2a9b9b4…` flow | A vowel arc + 12 ms, B before | Same; change kept |
+| `fed3e22c…` flow, four-way | A rhythm, B wide arcs, C current, D short pauses | C or D; nothing applied |
+| `75b02fbb…` current voice, four sentences | — | "Phrase [three] still needs work" |
+| `6a3913f0…` sentence three | A before, B N ring moved | Same; change kept |
+| `4a13ec8a…` sentence three | A nasals ×3, B ×2, C ×1 | **B slightly better; applied** |

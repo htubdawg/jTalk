@@ -9,14 +9,14 @@ Word timing and pauses come from the reference voice's phoneme alignments
 punctuation and sentence edges become pauses). Pitch comes from the
 reference audio: semitones around its median, scaled by K (default 1) and
 re-centred on jTalk's own planned median. The guide is read by the research
-renderer in target/research/dump (`dump TEXT legacy render GUIDE OUT.wav`).
+renderer in tools/score/research/dump (`dump TEXT legacy render GUIDE OUT.wav`).
 """
 import sys, subprocess, argparse, warnings
 import numpy as np, librosa
 warnings.filterwarnings("ignore")
 from piper_tts import PiperVoice
 
-DUMP = str(__import__("pathlib").Path(RESEARCH).parent / "dumpbuild" / "release" / "dump")
+DUMP = str(__import__("pathlib").Path(__file__).resolve().parents[3] / "target" / "dumpbuild" / "release" / "dump")
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("text"); ap.add_argument("out")
