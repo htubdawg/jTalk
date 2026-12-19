@@ -28,7 +28,6 @@ below is committed and pushed there.
 | Formant transitions 30 ms | `DIALOGUE_FORMANT_SECONDS` | Tied with 12 ms; kept |
 | Nasal murmur ring (×3) | `NASAL_PRESENCE` | Tied; Whisper now hears "on Monday" |
 | Open quotient 0.55 → 0.67, breath ×0.75 | `open_quotient`, `breath_level` | DNSMOS 2.77 → 2.87 on 12 lines, WER down |
-| Cycle jitter 30 cents, scaled by breath (full at 0.73, none at 0) | `CYCLE_JITTER_CENTS`, `CYCLE_JITTER_BREATH` | Harmonic depth 15.2/10.4/7.3 → 8.8/4.5/3.0 dB (reference 7.1/4.1/2.3); pairs word prob 0.645 → 0.646, consonants 37 → 37 |
 
 ## Switched-off experiments in `src/synth.rs`
 
@@ -37,6 +36,12 @@ below is committed and pushed there.
   vowel spectrum close to the reference (band error 87 → 18 dB). Costs Whisper
   confidence on the minimal pairs (0.645 → 0.571). The user heard it as a
   "broken kazoo": brightening exposes the buzz below.
+* `CYCLE_JITTER_CENTS` (scaled by breath through `CYCLE_JITTER_BREATH`):
+  cycle-to-cycle irregularity. At 30 it brings the 1.5–5 kHz harmonic depth
+  to the reference with no loss on intelligibility, but in a blind A/B the
+  user heard **no buzz in either take** and slightly preferred the take
+  without it. So the current default does not buzz audibly; the "kazoo"
+  came from `BRIGHT_VOICE`. The buzz metric does not predict preference here.
 * `CYCLE_SHIMMER`: cycle-to-cycle amplitude irregularity for dialogue
   (0.08 measured slightly worse on DNSMOS).
 
@@ -68,7 +73,7 @@ Desktop settings; "pairs" means `--group pairs --group stops` (34 cases).
 
 | Variant (all with jitter 30) | Pairs consonants (of 62) | Pairs word prob | 12-line WER | Vowel band error |
 | --- | ---: | ---: | ---: | ---: |
-| HEAD (no jitter, not bright) | 37 | 0.645 | 0.057 | 95 |
+| Default (no jitter, not bright) | 37 | 0.645 | 0.057 | 95 |
 | Jitter 30 | 37 | 0.646 | 0.062 | 95 |
 | Jitter 36 | 38 | 0.646 | 0.042 | 93 |
 | Bright, full | 30 | 0.581 | 0.032 | 20 |
@@ -91,15 +96,14 @@ Desktop settings; "pairs" means `--group pairs --group stops` (34 cases).
 
 ## Suggested next steps
 
-1. Wait for the user's verdict on the jitter before/after page
-   (artifact `cd87d13e-c4fa-4a1f-aabc-e1c4a5581dcd`, A = before, B = after). If they
-   hear it as rough or "gravelly", try 20 cents.
-2. The low band is the remaining buzz gap. Ideas not yet tried: jitter that
-   scales up for low harmonics only is impossible (jitter is per period), so
-   try a pitch-synchronous noise burst at glottal closure, band-limited to
-   0.5–1.5 kHz, rather than more of the existing breath layer.
-3. Brightness: only consider it again with a consonant-safe design, for
-   example poles applied to vowel nuclei only with transitions left dark.
+1. The user's three complaints: static (fixed earlier), kazoo buzz (heard as
+   gone in the current default) and choppy flow through sentences. Flow is
+   the open one; loudness flow already measures close to the reference, so
+   look at pitch and timing continuity across words next.
+2. Brightness only with a consonant-safe design (see the table above);
+   brightening is what made the buzz audible.
+3. Keep listening rounds rare: one two-clip page only for a large,
+   measured change.
 
 ## Things that measured as no effect (do not retry blindly)
 
