@@ -639,4 +639,3 @@ pub fn turtle_hurt(p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let centre = Curve(vec![(0.0, top), (1.0, top * 0.7)]);
     super::kit::breath_noise(duration, &amp, &centre, top, top * 2.5, rate, rng)
 }
-
