@@ -56,7 +56,10 @@ wildlife merged in).
   sounds. Exceptions they would consider: parts mainly meant to make noise,
   like a rattlesnake's rattle (so cicada tymbals, stridulation, woodpecker
   drumming stay). The flushes, takeoff claps, flight buzzes and the pheasant's
-  wing-drum were removed. The badger huff was also reworked for clicks.
+  wing-drum were removed. The badger threat "sounded bad" (it never
+  clicked): three candidates (snorts, growl, kecker) are on the listening
+  page and in the catalogue, waiting for the owner to pick one; the OGGs in
+  `assets/wildlife/badger/` are still the old huff until then.
 - **Stray branch:** `claude/serene-wozniak-q52sh9` on GitHub holds nothing
   needed. The user asked for it deleted, but the container's proxy refuses
   branch deletes (403); the user deletes it on GitHub.

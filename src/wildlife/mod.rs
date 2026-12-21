@@ -671,11 +671,29 @@ pub static SOUNDS: &[Sound] = &[
     sound!(
         "badger",
         "threat",
-        "huff",
+        "snorts",
         0.5,
         0.7,
         UNMEASURED,
-        wild_mammals::badger_huff
+        wild_mammals::badger_snorts
+    ),
+    sound!(
+        "badger",
+        "threat",
+        "growl",
+        0.5,
+        0.7,
+        UNMEASURED,
+        wild_mammals::badger_growl
+    ),
+    sound!(
+        "badger",
+        "threat",
+        "kecker",
+        0.5,
+        0.7,
+        UNMEASURED,
+        wild_mammals::badger_kecker
     ),
     sound!(
         "badger",

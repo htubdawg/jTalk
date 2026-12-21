@@ -616,40 +616,56 @@ pub fn weasel_hurt(_p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
     squeal(rng.vary(0.3, 0.25), rng.vary(2400.0, 0.12), rate, rng)
 }
 
-/// The badger's threat: snuffling huffs with a low growl under them.
-pub fn badger_huff(_p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
-    let count = rng.int(2, 5);
-    let huffs = series(
+/// One badger snort: a hard nasal burst with a throaty grunt in it, like
+/// the boar's snort (approved by ear) but smaller.
+fn badger_snort_one(rate: f64, rng: &mut Rng) -> Vec<f64> {
+    let duration = rng.vary(0.2, 0.2);
+    let amp = Curve(vec![(0.0, 0.0), (0.06, 1.0), (0.3, 0.55), (1.0, 0.0)]);
+    let top = rng.vary(1500.0, 0.1);
+    let centre = Curve(vec![(0.0, top), (1.0, top * 0.55)]);
+    let mut snort = super::kit::breath_noise(duration, &amp, &centre, 1200.0, top * 2.5, rate, rng);
+    let grunt = super::mammals::one_grunt(0.35, rate, rng);
+    for (sample, add) in snort.iter_mut().zip(grunt) {
+        *sample += 0.5 * add;
+    }
+    snort
+}
+
+/// Candidate A: a run of two to four hard snorts.
+pub fn badger_snorts(_p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
+    let count = rng.int(2, 4);
+    series(
         count,
         rate,
-        |rng, _| {
-            // A slow onset (about 50 ms): a fast one clicks.
-            breath(
-                rng.vary(0.2, 0.2),
-                rng.vary(900.0, 0.15),
-                1000.0,
-                0.25,
-                rate,
-                rng,
-            )
-        },
-        |rng, _| rng.range(0.06, 0.2),
+        |rng, _| badger_snort_one(rate, rng),
+        |rng, _| rng.range(0.12, 0.3),
         rng,
-    );
-    // Under the huffs, a smooth low murmur. A rough growl here (jagged
-    // loudness, subharmonics) pulses at 70-150 Hz and is heard as clicks.
-    let length = huffs.len() as f64 / rate;
-    let f0 = rng.vary(150.0, 0.1);
-    let murmur = voice(
-        length,
-        Curve(vec![(0.0, f0 * 0.9), (0.3, f0), (1.0, f0 * 0.85)]),
-        Curve(vec![(0.0, 0.0), (0.15, 1.0), (0.85, 0.8), (1.0, 0.0)]),
-        &[(400.0, 200.0, 1.0), (1100.0, 300.0, 0.3)],
-        1.8,
-        rough(0.02, 0.1, 0.0, 0.0, 0.3),
-    );
-    let murmur = sing(&murmur, rng, rate);
-    overlay(huffs, &murmur, 0.0, 0.25, rate)
+    )
+}
+
+/// Candidate B: the threat growl (Eurasian badger "growl"), opened by a
+/// snort. The growl is the model of the approved wolf and dog growls,
+/// sized for a badger.
+pub fn badger_growl(_p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
+    let duration = rng.vary(1.2, 0.2);
+    let growl = growl_call(duration, rng.vary(130.0, 0.1), 0.12, 0.35, rate, rng);
+    let snort = badger_snort_one(rate, rng);
+    let at = snort.len() as f64 / rate - 0.05;
+    overlay(snort, &growl, at, 0.9, rate)
+}
+
+/// Candidate C: the "kecker", the badger's aggressive call: a fast,
+/// staccato run of harsh, low chattering notes.
+pub fn badger_kecker(_p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
+    let notes = rng.int(6, 12);
+    chatter(
+        notes,
+        rng.range(8.0, 11.0),
+        rng.vary(600.0, 0.1),
+        0.8,
+        rate,
+        rng,
+    )
 }
 
 pub fn badger_hurt(_p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
