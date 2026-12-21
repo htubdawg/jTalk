@@ -631,7 +631,7 @@ fn badger_snort_one(rate: f64, rng: &mut Rng) -> Vec<f64> {
     snort
 }
 
-/// Candidate A: a run of two to four hard snorts.
+/// The threat snorts: a run of two to four hard snorts.
 pub fn badger_snorts(_p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let count = rng.int(2, 4);
     series(
@@ -643,18 +643,14 @@ pub fn badger_snorts(_p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
     )
 }
 
-/// Candidate B: the threat growl (Eurasian badger "growl"), opened by a
-/// snort. The growl is the model of the approved wolf and dog growls,
-/// sized for a badger.
+/// The threat growl (Eurasian badger "growl"): the model of the approved
+/// wolf and dog growls, sized for a badger.
 pub fn badger_growl(_p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let duration = rng.vary(1.2, 0.2);
-    let growl = growl_call(duration, rng.vary(130.0, 0.1), 0.12, 0.35, rate, rng);
-    let snort = badger_snort_one(rate, rng);
-    let at = snort.len() as f64 / rate - 0.05;
-    overlay(snort, &growl, at, 0.9, rate)
+    growl_call(duration, rng.vary(130.0, 0.1), 0.12, 0.35, rate, rng)
 }
 
-/// Candidate C: the "kecker", the badger's aggressive call: a fast,
+/// The "kecker", the badger's aggressive call: a fast,
 /// staccato run of harsh, low chattering notes.
 pub fn badger_kecker(_p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let notes = rng.int(6, 12);

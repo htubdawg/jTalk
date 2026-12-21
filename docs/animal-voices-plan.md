@@ -1,6 +1,6 @@
 # Realistic wildlife calls for jSword: complete plan
 
-Status: every jSword animal that makes a sound is covered (175 sounds; the first 43 approved by ear, the rest not yet heard); see [wildlife-status.md](wildlife-status.md). Nothing has passed the blind test yet.
+Status: every jSword animal that makes a sound is covered (177 sounds; the first 43 and the badger's threats approved by ear, the rest not yet heard); see [wildlife-status.md](wildlife-status.md). Nothing has passed the blind test yet.
 
 The species and sounds come from the jSword repository (branch
 `claude-branch-five`, 2026-12-18): `docs/ANIMALS.md`, which lists every
@@ -61,7 +61,7 @@ each is labelled as a proxy.
 | Cattle | low moo, distress bellow | A, R | domestic cattle |
 | Horse | whinny, nicker, snort, squeal | A, R | domestic horse |
 | Japanese bobtail cat | meow, purr, hiss, growl, yowl, screech (hurt) | A, R | domestic cat |
-| Badger | threat huff | A | Eurasian badger |
+| Badger | threat snorts, growl, kecker | A | Eurasian badger |
 | Japanese squirrel | alarm chatter | A, R | squirrel |
 | Tanuki, serow, marten, weasel, otter, hare, mice, flying squirrel | *Later, if wanted:* their jSword research lists no verified sounds | R | Higashiyama Zoo tanuki; Eurasian otter (proxy) |
 

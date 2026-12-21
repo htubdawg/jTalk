@@ -48,18 +48,18 @@ wildlife merged in).
   `src/wildlife/`, `jtalk call`, `assets/wildlife/` OGGs + manifest,
   `tools/wildlife/`. Its state: [wildlife-status.md](wildlife-status.md).
 - **Wildlife second pass (2026-12-21):** the owner asked for every jSword
-  animal (and was angry that only some were done). Now 175 sounds cover all
+  animal (and was angry that only some were done). Now 177 sounds cover all
   59 sounding kinds of jSword's `catalog.json`; the 25 silent kinds are listed
-  with reasons. The 132 new sounds are not yet heard by the owner.
+  with reasons. The 134 new sounds are not yet heard by the owner, except the badger's.
 - **Wildlife scope rule (owner, 2026-12-21):** "wing flutter effects are not
   the job of jTalk, we do voices." Wings are for locomotion, so no wing
   sounds. Exceptions they would consider: parts mainly meant to make noise,
   like a rattlesnake's rattle (so cicada tymbals, stridulation, woodpecker
   drumming stay). The flushes, takeoff claps, flight buzzes and the pheasant's
-  wing-drum were removed. The badger threat "sounded bad" (it never
-  clicked): three candidates (snorts, growl, kecker) are on the listening
-  page and in the catalogue, waiting for the owner to pick one; the OGGs in
-  `assets/wildlife/badger/` are still the old huff until then.
+  wing-drum were removed. The badger's old huff "sounded bad" (it never
+  clicked). It is now three threat sounds, all approved by the owner:
+  snorts (the boar snort, smaller), growl (the wolf/dog growl model; the
+  owner asked for the snort in front of it to be removed) and kecker.
 - **Stray branch:** `claude/serene-wozniak-q52sh9` on GitHub holds nothing
   needed. The user asked for it deleted, but the container's proxy refuses
   branch deletes (403); the user deletes it on GitHub.

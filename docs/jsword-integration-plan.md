@@ -143,7 +143,7 @@ repository. The rest are in jSword.
 
 ### Step 5: animals (jSword)
 
-The animal sounds are built: `src/wildlife/` has 175 sounds covering every
+The animal sounds are built: `src/wildlife/` has 177 sounds covering every
 jSword animal that makes a sound (68 jTalk kinds; `wildlife::jsword_kind` maps
 each to its jSword kind). The owner judged the first 43 "really good"; the rest
 are not yet heard (`docs/wildlife-status.md`). The
@@ -158,7 +158,7 @@ They are much slower to render than speech (measured here, one core):
 | Most one-shots (bark, caw, hiss, moo) | 0.3-2 s | 5-100 ms |
 | Slowest one-shots (cat purr, wolf chorus) | 4-9 s | 0.6-0.8 s |
 | Loops (cricket, cicada, tree frog) | 32 s | 0.2-3.6 s |
-| Every sound once | | about 35 s (175 sounds, 14 of them 32 s loops) |
+| Every sound once | | about 35 s (177 sounds, 14 of them 32 s loops) |
 
 So an animal sound can't be rendered at the moment it's called, and not all at
 startup either:

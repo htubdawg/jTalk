@@ -13,11 +13,11 @@ its animation clips. Every kind was checked against its `call`, `threat` and
 `hurt` clips, ANIMALS.md's notes and the sound lines of
 `docs/research/animals_research.md`.
 
-**Now 175 sounds for the 59 jSword kinds that make a sound** (67 jTalk kinds:
+**Now 177 sounds for the 59 jSword kinds that make a sound** (67 jTalk kinds:
 jTalk splits the crow into two species, the cicada into six and keeps the
 piglet apart). `wildlife::jsword_kind` and the manifest's `jsword_kind` field
 give the jSword name for each. The 43 first-pass sounds are unchanged, sample
-for sample (checked against the old build). The 132 new ones are from
+for sample (checked against the old build). The 134 new ones are from
 published descriptions and **have not been heard by the owner yet**.
 
 New sounds include, beyond the missing animals: a hurt sound for every kind
@@ -34,7 +34,7 @@ kitten, calf, foal; the piglet was already there); the woodpecker's drumming
 | --- | --- | --- |
 | Akita Inu | `akita_inu` | call bark, call bark_bout, call whine, call young_whimper, hurt yelp, threat growl |
 | Asiatic black bear | `asiatic_black_bear` | call young_bawl, hurt bawl, threat growl, threat huff |
-| Badger | `badger` | hurt squeal, threat huff |
+| Badger | `badger` | hurt squeal, threat snorts, threat growl, threat kecker (approved by ear) |
 | Bat | `bat` | hurt squeak, perch chatter |
 | Cattle | `cattle` | call moo, call young_moo, hurt bellow |
 | Field mouse | `field_mouse` | hurt squeak |
