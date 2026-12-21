@@ -17,18 +17,6 @@ pub fn env(attack: f64, sustain: f64, release: f64) -> Curve {
     ])
 }
 
-/// A curve through `values`, evenly spaced over the call.
-pub fn even(values: &[f64]) -> Curve {
-    let last = (values.len() - 1).max(1) as f64;
-    Curve(
-        values
-            .iter()
-            .enumerate()
-            .map(|(i, v)| (i as f64 / last, *v))
-            .collect(),
-    )
-}
-
 /// Fixed resonances `(hz, bandwidth, gain)`.
 pub fn fixed(formants: &[(f64, f64, f64)]) -> Vec<Formant> {
     formants
@@ -69,18 +57,18 @@ pub fn sing(call: &VocalCall, rng: &mut Rng, rate: f64) -> Vec<f64> {
 }
 
 /// A whistled note with a few weak harmonics and a little breath.
-pub fn whistle(rng: &mut Rng, duration: f64, f0: Curve, amp: Curve, rate: f64) -> Vec<f64> {
+pub fn whistle(duration: f64, f0: Curve, amp: Curve, rate: f64, rng: &mut Rng) -> Vec<f64> {
     render_whistle(duration, &f0, &amp, &[0.08, 0.03], 0.05, rng, rate)
 }
 
 /// `count` notes, each made by `note`, separated by gaps from `gap`.
 /// `gap` is the silence after a note; negative values overlap.
 pub fn series(
-    rng: &mut Rng,
     count: usize,
     rate: f64,
     mut note: impl FnMut(&mut Rng, usize) -> Vec<f64>,
     mut gap: impl FnMut(&mut Rng, usize) -> f64,
+    rng: &mut Rng,
 ) -> Vec<f64> {
     let mut out = Vec::new();
     let mut at = 0.0;
@@ -101,13 +89,32 @@ pub fn overlay(mut a: Vec<f64>, b: &[f64], at: f64, gain: f64, rate: f64) -> Vec
 /// Wing beats: a burst of band-limited noise on every down-stroke, `beat_hz`
 /// times a second, under `amp`. Pheasant flushes, dragonfly rustle.
 pub fn wing_beats(
-    rng: &mut Rng,
     duration: f64,
     beat_hz: &Curve,
     centre: &Curve,
     bandwidth: f64,
     amp: &Curve,
     rate: f64,
+    rng: &mut Rng,
+) -> Vec<f64> {
+    wing_strokes(
+        duration, beat_hz, centre, bandwidth, amp, 3.0, 0.4, rate, rng,
+    )
+}
+
+/// Wing beats with the stroke's `sharpness` (the power of its raised-cosine
+/// shape) and `thump`, the level of the low rumble each stroke pushes.
+#[allow(clippy::too_many_arguments)]
+pub fn wing_strokes(
+    duration: f64,
+    beat_hz: &Curve,
+    centre: &Curve,
+    bandwidth: f64,
+    amp: &Curve,
+    sharpness: f64,
+    thump: f64,
+    rate: f64,
+    rng: &mut Rng,
 ) -> Vec<f64> {
     let length = (duration * rate).round().max(1.0) as usize;
     let mut out = Vec::with_capacity(length);
@@ -125,9 +132,10 @@ pub fn wing_beats(
             beat_level = (1.0 + 0.2 * level_rng.gauss()).max(0.3);
         }
         // Each stroke is loud and quick, the recovery softer.
-        let stroke = (0.5 - 0.5 * (TAU * phase).cos()).powf(3.0) + 0.12;
+        let stroke = (0.5 - 0.5 * (TAU * phase).cos()).powf(sharpness) + 0.12;
         let white = noise.signed();
-        let shaped = band.band(white, centre.at(x), bandwidth, rate) + 0.4 * low.low(white, 400.0, rate);
+        let shaped =
+            band.band(white, centre.at(x), bandwidth, rate) + thump * low.low(white, 400.0, rate);
         out.push(shaped * stroke * beat_level * amp.at(x));
     }
     out
@@ -135,7 +143,7 @@ pub fn wing_beats(
 
 /// An insect's flight buzz: the wing-beat fundamental with rich harmonics,
 /// waxing and waning as it turns.
-pub fn flight_buzz(rng: &mut Rng, duration: f64, wingbeat: f64, body: f64, rate: f64) -> Vec<f64> {
+pub fn flight_buzz(duration: f64, wingbeat: f64, body: f64, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let mut wander = Wander::new(rng, 1.5, 100.0);
     let points: Vec<(f64, f64)> = (0..=12)
         .map(|i| (i as f64 / 12.0, wingbeat * (1.0 + 0.06 * wander.next())))
@@ -150,10 +158,10 @@ pub fn flight_buzz(rng: &mut Rng, duration: f64, wingbeat: f64, body: f64, rate:
     amp_points[1].1 *= 0.6;
     let mut call = VocalCall::new(duration, Curve(points), Curve(amp_points));
     call.formants = fixed(&[(body, body * 0.9, 1.0), (body * 2.6, body * 2.0, 0.4)]);
-    call.direct = 0.25;
-    call.tilt = 0.9;
-    call.ceiling = 6000.0;
-    call.rough = rough(0.02, 0.08, 0.0, 0.0, 0.25);
+    call.direct = 0.9;
+    call.tilt = 1.5;
+    call.ceiling = 3000.0;
+    call.rough = rough(0.01, 0.05, 0.0, 0.0, 0.04);
     call.noise_floor_hz = 150.0;
     call.wander_cents = 30.0;
     render_vocal(&call, rng, rate)
@@ -162,12 +170,12 @@ pub fn flight_buzz(rng: &mut Rng, duration: f64, wingbeat: f64, body: f64, rate:
 /// Drumming on wood: `hits` strikes, `start_hz` a second slowing to
 /// `end_hz`, each ringing the branch's resonances `(hz, decay seconds)`.
 pub fn wood_drum(
-    rng: &mut Rng,
     hits: usize,
     start_hz: f64,
     end_hz: f64,
     body: &[(f64, f64)],
     rate: f64,
+    rng: &mut Rng,
 ) -> Vec<f64> {
     let mut times = Vec::with_capacity(hits);
     let mut at = 0.0;
@@ -185,7 +193,8 @@ pub fn wood_drum(
         let start = (time * rate) as usize;
         for k in 0..((0.0004 * rate) as usize).max(2) {
             if start + k < length {
-                excitation[start + k] += level * (0.5 - 0.5 * (TAU * k as f64 / (0.0004 * rate)).cos());
+                excitation[start + k] +=
+                    level * (0.5 - 0.5 * (TAU * k as f64 / (0.0004 * rate)).cos());
             }
         }
     }
@@ -200,4 +209,35 @@ pub fn wood_drum(
         }
     }
     out
+}
+
+/// Breath noise: band-passed and rolled off above `ceiling`, with none of
+/// the broad top of a hiss. Huffs, snorts, exhales.
+pub fn breath_noise(
+    duration: f64,
+    amp: &Curve,
+    centre: &Curve,
+    bandwidth: f64,
+    ceiling: f64,
+    rate: f64,
+    rng: &mut Rng,
+) -> Vec<f64> {
+    let length = (duration * rate).round().max(1.0) as usize;
+    let mut noise = rng.fork();
+    let mut band = Svf::default();
+    let mut low = [Svf::default(); 2];
+    let mut high = [Svf::default(); 2];
+    let mut flutter = Wander::new(rng, 25.0, rate);
+    (0..length)
+        .map(|index| {
+            let x = index as f64 / length as f64;
+            let hz = centre.at(x);
+            let banded = band.band(noise.signed(), hz, bandwidth, rate);
+            let shaped = high
+                .iter_mut()
+                .fold(banded, |s, f| f.high(s, hz * 0.45, rate));
+            let dark = low.iter_mut().fold(shaped, |s, f| f.low(s, ceiling, rate));
+            dark * amp.at(x) * (1.0 + 0.3 * flutter.next()).max(0.0)
+        })
+        .collect()
 }

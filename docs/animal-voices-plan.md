@@ -1,6 +1,6 @@
 # Realistic wildlife calls for jSword: complete plan
 
-Status: first pass built (engine, 43 sounds, tools); see [wildlife-status.md](wildlife-status.md). Nothing has passed the blind test yet.
+Status: every jSword animal that makes a sound is covered (184 sounds; the first 43 approved by ear, the rest not yet heard); see [wildlife-status.md](wildlife-status.md). Nothing has passed the blind test yet.
 
 The species and sounds come from the jSword repository (branch
 `claude-branch-five`, 2026-12-18): `docs/ANIMALS.md`, which lists every

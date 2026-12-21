@@ -1,9 +1,131 @@
 # Wildlife calls: where things stand
 
-First pass of [the animal voices plan](animal-voices-plan.md), session of
-2026-12-19 on `claude-branch-two`. Read this before continuing.
+[The animal voices plan](animal-voices-plan.md): first pass 2026-12-19 on
+`claude-branch-two`, second pass 2026-12-21 on `claude-branch-one`. Read this
+before continuing.
 
-## Listener verdict
+## Second pass (2026-12-21): every jSword animal
+
+The first pass covered 17 kinds. The owner asked for **all** of jSword's
+animals. The master list is jSword's `art/models/animals/catalog.json`
+(branch `claude-branch-six`, identical on three to six): 84 kinds, each with
+its animation clips. Every kind was checked against its `call`, `threat` and
+`hurt` clips, ANIMALS.md's notes and the sound lines of
+`docs/research/animals_research.md`.
+
+**Now 184 sounds for the 60 jSword kinds that make a sound** (68 jTalk kinds:
+jTalk splits the crow into two species, the cicada into six and keeps the
+piglet apart). `wildlife::jsword_kind` and the manifest's `jsword_kind` field
+give the jSword name for each. The 43 first-pass sounds are unchanged, sample
+for sample (checked against the old build). The 141 new ones are from
+published descriptions and **have not been heard by the owner yet**.
+
+New sounds include, beyond the missing animals: a hurt sound for every kind
+with a `hurt` clip that has a real distress call (birds' squawks, frog
+screams, the toad's release call, snake and turtle hisses, beetles'
+stridulation, the spiny lobster's antenna rasp); the young listed in ANIMALS.md
+"Sizes and young" (`young_*` sounds: fawn, kid, cub, kit, pup, infant, puppy,
+kitten, calf, foal; the piglet was already there); the pigeon's wing clap,
+pheasant and ptarmigan flushes, the woodpecker's drumming (`graze`), the koi's
+gulp, the bats' audible squeaks, the sika's hoof stamp with its alarm.
+
+### Every kind with sounds
+
+| jSword kind | jTalk kind | Sounds (clip, sound) |
+| --- | --- | --- |
+| Akita Inu | `akita_inu` | call bark, call bark_bout, call whine, call young_whimper, hurt yelp, threat growl |
+| Asiatic black bear | `asiatic_black_bear` | call young_bawl, hurt bawl, threat growl, threat huff |
+| Badger | `badger` | hurt squeal, threat huff |
+| Bat | `bat` | hurt squeak, perch chatter |
+| Cattle | `cattle` | call moo, call young_moo, hurt bellow |
+| Field mouse | `field_mouse` | hurt squeak |
+| Forest mouse | `forest_mouse` | hurt squeak |
+| Giant flying squirrel | `giant_flying_squirrel` | call churr, hurt squeal |
+| Hare | `hare` | hurt scream |
+| Horse | `horse` | call nicker, call whinny, call young_whinny, hurt squeal, threat snort |
+| Japanese bobtail cat | `japanese_bobtail_cat` | call meow, call purr, call young_mew, call yowl, hurt screech, threat growl, threat hiss |
+| Japanese macaque | `japanese_macaque` | call alarm, call coo, call food, call young_coo, hurt scream, threat grunt |
+| Japanese marten | `japanese_marten` | hurt squeal, threat chatter |
+| Japanese sea lion | `japanese_sea_lion` | call bark, hurt cry, threat roar |
+| Japanese serow | `japanese_serow` | call young_bleat, hurt bleat, threat snort |
+| Japanese squirrel | `japanese_squirrel` | call chatter, hurt squeal |
+| Japanese weasel | `japanese_weasel` | hurt squeal, threat chitter |
+| Japanese wolf | `japanese_wolf` | call chorus, call howl, hurt yelp, threat growl |
+| Red fox | `red_fox` | call bark, call scream, call young_whimper, hurt yelp |
+| River otter | `river_otter` | call whistle, call young_whistle, hurt squeal, threat chitter |
+| Shiba Inu | `shiba_inu` | call bark, call bark_bout, call whine, call young_whimper, hurt yelp, threat growl |
+| Sika deer | `sika_deer` | call alarm, call rut, call young_bleat, hurt bleat, threat stamp |
+| Snow leopard | `snow_leopard` | call young_mew, call yowl, hurt snarl_cry, threat growl, threat hiss, threat snarl |
+| Tanuki | `tanuki` | call whine, call young_whine, hurt squeal, threat growl |
+| Wild boar | `wild_boar`, `wild_boar_piglet` | wild_boar: call grunt, hurt squeal, threat snort; wild_boar_piglet: call grunt, hurt squeal |
+| Japanese pond turtle | `japanese_pond_turtle` | alert hiss, hurt pain_hiss |
+| Japanese rat snake | `rat_snake` | hurt pain_hiss, threat hiss |
+| Japanese striped snake | `japanese_striped_snake` | hurt pain_hiss, threat hiss |
+| Loggerhead sea turtle | `loggerhead_sea_turtle` | hurt exhale, swim breath |
+| Mamushi viper | `mamushi` | hurt pain_hiss, threat hiss |
+| Brown frog | `brown_frog` | ambience chorus, call croak, hurt scream |
+| Japanese toad | `japanese_toad` | ambience chorus, call croak, hurt release |
+| Tree frog | `tree_frog` | ambience chorus, call croak, hurt scream |
+| Koi | `koi` | gulp gulp |
+| Cicada | `abura_zemi`, `cicada`, `higurashi`, `kuma_zemi`, `minmin_zemi`, `niinii_zemi`, `tsukutsuku_boshi` | abura_zemi: ambience chorus, call song; cicada: hurt squawk; higurashi: ambience chorus, call song; kuma_zemi: ambience chorus, call song; minmin_zemi: ambience chorus, call song; niinii_zemi: ambience chorus, call song; tsukutsuku_boshi: ambience chorus, call song |
+| Cricket | `cricket` | ambience chorus, call chirp |
+| Dragonfly | `dragonfly` | fly rustle, hurt buzz |
+| Grasshopper | `grasshopper` | call rasp, run flight |
+| Rhinoceros beetle | `rhinoceros_beetle` | fly buzz, hurt struggle, threat squeak |
+| Spiny lobster | `spiny_lobster` | hurt rasp |
+| Stag beetle | `stag_beetle` | fly buzz, hurt struggle, threat squeak |
+| Barn swallow | `barn_swallow` | call alarm, call twitter |
+| Black kite | `black_kite` | call whistle, hurt squawk |
+| Black-tailed gull | `black_tailed_gull` | call mew, threat alarm |
+| Common kingfisher | `common_kingfisher` | call whistle |
+| Common sandpiper | `common_sandpiper` | call piping |
+| Copper pheasant | `copper_pheasant` | call call, hurt squawk, takeoff flush |
+| Cormorant | `cormorant` | call croak |
+| Crow | `carrion_crow`, `large_billed_crow` | carrion_crow: call caw, hurt squawk, threat alarm; large_billed_crow: call caw, hurt squawk, threat alarm |
+| Golden eagle | `golden_eagle` | call yelp, hurt squawk |
+| Green pheasant | `green_pheasant` | call crow, hurt squawk, takeoff flush |
+| Grey heron | `grey_heron` | call croak, hurt squawk |
+| Japanese white-eye | `japanese_white_eye` | call contact, call song, hurt squawk |
+| Mandarin duck | `mandarin_duck` | call cluck, call whistle |
+| Red-crowned crane | `red_crowned_crane` | call trumpet, call unison, hurt squawk |
+| Rock pigeon | `rock_pigeon` | call coo, hurt squawk, takeoff clap |
+| Rock ptarmigan | `rock_ptarmigan` | call rattle, hurt squawk, takeoff flush |
+| Tree sparrow | `tree_sparrow` | call chatter, call chirp, hurt squawk |
+| Ural owl | `ural_owl` | call bark, call hoot, hurt squawk |
+| Woodpecker | `woodpecker` | call call, call rattle, graze drum |
+
+### Kinds left silent, and why
+
+Grass lizard, clawed salamander, fire-bellied newt, Japanese giant salamander,
+the fish (catfish, common carp, eel, grey mullet, mudskipper, sardine, sea bass,
+sweetfish), centipede, the crabs (fiddler, freshwater, hermit, horseshoe,
+mitten, shore), octopus, snail, spider, swallowtail butterfly and firefly. The
+real animals make no sound a person would hear (the jSword research lists none;
+the giant salamander's and mudskipper's sounds are unverified or underwater).
+Their noises are movement foley (splashes, scuttling), which the plan leaves to
+jSword. Clips still without a sound on kinds that have others: cricket,
+grasshopper and koi `hurt` (silent animals), and movement clips generally.
+
+### Classifier screen of the new sounds
+
+Clear misfires were fixed: heron, cormorant, sea lion bark and bear bawl were
+heard as "Fart" (voice too low, the crow lesson again; raised); turtle and
+breath sounds as "Explosion" (rumble below the band; breath noise now
+band-limited both ways, `kit::breath_noise`); abura-zemi as "Steam whistle"
+(now a crackling sizzle). Still flagged and left for the ear: the pheasant and
+ptarmigan flushes ("Machine gun", whatever the stroke shape: a wing whirr may
+simply read that way), the beetle flight buzz ("Static"), the hisses ("Static",
+as in the first pass), and many short squawks ("Scratch").
+
+### Code
+
+`kit.rs` (envelopes, series, wing strokes, flight buzz, wood drum, breath
+noise), `wild_mammals.rs`, `wild_birds.rs`, `wild_small.rs`. Helper and
+renderer functions now take `rng` last (`fn(&Params, f64, &mut Rng)`), so a
+call can draw random arguments before passing the generator. Tests: every
+sound renders, names its jSword kind, and each (kind, sound) is unique.
+
+## Listener verdict (first pass)
 
 The user listened to the whole page (two variants of every sound) and said
 **"these are all like really good."** That includes the sounds the
@@ -21,7 +143,8 @@ sound is worst?"
     fast sweeps) with rough voice: jitter, shimmer, period doubling or
     tripling, chaos (fast random FM), pulsed noise with its own band; a moving
     vocal tract of parallel resonances; whistle, click and hiss sources.
-  - `mammals.rs`, `birds.rs`, `insects.rs`: 43 sounds for 18 kinds.
+  - `mammals.rs`, `birds.rs`, `insects.rs`: 43 sounds for 17 kinds (the
+    piglet counted as its own kind).
   - `mod.rs`: catalogue (`SOUNDS`), `render_call`, seeds, finishing (lead
     silence, fades, peak −1 dBFS), seamless 32 s loops (3 s equal-power
     crossfade), onset and peak times, tests.
@@ -97,6 +220,9 @@ PyTorch index is blocked; PyPI's torch works), then download the two
 datasets from huggingface.co.
 
 ## Next steps, in order
+
+0. Have the owner hear the 141 new sounds (a page with two variants of each,
+   as for the first pass), and ask which are worst.
 
 The list below came before the listener's verdict. Ask which sound is worst before working on any of it.
 

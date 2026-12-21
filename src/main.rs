@@ -396,6 +396,7 @@ fn export_wildlife(directory: &Path, variants: u64, sample_rate: u32) -> Result<
             entries.push(serde_json::json!({
                 "file": name,
                 "kind": entry.kind,
+                "jsword_kind": wildlife::jsword_kind(entry.kind),
                 "clip": entry.clip,
                 "sound": entry.sound,
                 "variant": variant,

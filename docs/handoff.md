@@ -47,6 +47,10 @@ wildlife merged in).
 - **Wildlife** from `claude-branch-two` is merged here (fast-forward to 5aa9784):
   `src/wildlife/`, `jtalk call`, `assets/wildlife/` OGGs + manifest,
   `tools/wildlife/`. Its state: [wildlife-status.md](wildlife-status.md).
+- **Wildlife second pass (2026-12-21):** the owner asked for every jSword
+  animal (and was angry that only some were done). Now 184 sounds cover all
+  60 sounding kinds of jSword's `catalog.json`; the 24 silent kinds are listed
+  with reasons. The 141 new sounds are not yet heard by the owner.
 - **Stray branch:** `claude/serene-wozniak-q52sh9` on GitHub holds nothing
   needed. The user asked for it deleted, but the container's proxy refuses
   branch deletes (403); the user deletes it on GitHub.

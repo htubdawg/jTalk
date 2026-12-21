@@ -7,8 +7,12 @@
 mod birds;
 mod dsp;
 mod insects;
+mod kit;
 mod mammals;
 mod source;
+mod wild_birds;
+mod wild_mammals;
+mod wild_small;
 
 use crate::{Audio, Result, invalid};
 use dsp::{Rng, Svf};
@@ -32,7 +36,7 @@ pub(crate) struct Params {
     pub length: f64,
 }
 
-type Renderer = fn(&mut Rng, &Params, f64) -> Vec<f64>;
+type Renderer = fn(&Params, f64, &mut Rng) -> Vec<f64>;
 
 /// One sound in the catalogue.
 pub struct Sound {
@@ -53,6 +57,8 @@ pub struct Sound {
 const MEASURED: &str = "tuned to measured references";
 const UNMEASURED: &str = "from published values; not yet measured against recordings";
 const PROXY_WOLF: &str = "gray wolf proxy (extinct kind); from published values";
+const PROXY_OTTER: &str = "Eurasian otter proxy (extinct kind); from published values";
+const PROXY_SEA_LION: &str = "California sea lion proxy (extinct kind); from published values";
 
 macro_rules! sound {
     ($kind:literal, $clip:literal, $sound:literal, $size:expr, $arousal:expr, $basis:expr, $render:path) => {
@@ -446,7 +452,1302 @@ pub static SOUNDS: &[Sound] = &[
         UNMEASURED,
         insects::snake_hiss
     ),
+    sound!(
+        "sika_deer",
+        "call",
+        "alarm",
+        0.5,
+        0.8,
+        UNMEASURED,
+        wild_mammals::sika_alarm
+    ),
+    sound!(
+        "sika_deer",
+        "call",
+        "rut",
+        0.9,
+        0.6,
+        UNMEASURED,
+        wild_mammals::sika_rut
+    ),
+    sound!(
+        "sika_deer",
+        "hurt",
+        "bleat",
+        0.5,
+        1.0,
+        UNMEASURED,
+        wild_mammals::sika_bleat
+    ),
+    sound!(
+        "japanese_serow",
+        "threat",
+        "snort",
+        0.5,
+        0.7,
+        UNMEASURED,
+        wild_mammals::serow_snort
+    ),
+    sound!(
+        "asiatic_black_bear",
+        "threat",
+        "huff",
+        0.7,
+        0.7,
+        UNMEASURED,
+        wild_mammals::bear_huff
+    ),
+    sound!(
+        "asiatic_black_bear",
+        "threat",
+        "growl",
+        0.7,
+        0.7,
+        UNMEASURED,
+        wild_mammals::bear_growl
+    ),
+    sound!(
+        "asiatic_black_bear",
+        "hurt",
+        "bawl",
+        0.7,
+        1.0,
+        UNMEASURED,
+        wild_mammals::bear_bawl
+    ),
+    sound!(
+        "snow_leopard",
+        "threat",
+        "snarl",
+        0.5,
+        0.8,
+        UNMEASURED,
+        wild_mammals::leopard_snarl
+    ),
+    sound!(
+        "snow_leopard",
+        "threat",
+        "hiss",
+        0.5,
+        0.7,
+        UNMEASURED,
+        wild_mammals::leopard_hiss
+    ),
+    sound!(
+        "snow_leopard",
+        "threat",
+        "growl",
+        0.5,
+        0.6,
+        UNMEASURED,
+        wild_mammals::leopard_growl
+    ),
+    sound!(
+        "snow_leopard",
+        "call",
+        "yowl",
+        0.5,
+        0.5,
+        UNMEASURED,
+        wild_mammals::leopard_yowl
+    ),
+    sound!(
+        "snow_leopard",
+        "hurt",
+        "snarl_cry",
+        0.5,
+        1.0,
+        UNMEASURED,
+        wild_mammals::leopard_hurt
+    ),
+    sound!(
+        "red_fox",
+        "call",
+        "bark",
+        0.5,
+        0.5,
+        UNMEASURED,
+        wild_mammals::fox_bark
+    ),
+    sound!(
+        "red_fox",
+        "call",
+        "scream",
+        0.5,
+        0.8,
+        UNMEASURED,
+        wild_mammals::fox_scream
+    ),
+    sound!(
+        "red_fox",
+        "hurt",
+        "yelp",
+        0.5,
+        1.0,
+        UNMEASURED,
+        wild_mammals::fox_yelp
+    ),
+    sound!(
+        "tanuki",
+        "call",
+        "whine",
+        0.5,
+        0.4,
+        UNMEASURED,
+        wild_mammals::tanuki_whine
+    ),
+    sound!(
+        "tanuki",
+        "threat",
+        "growl",
+        0.5,
+        0.6,
+        UNMEASURED,
+        wild_mammals::tanuki_growl
+    ),
+    sound!(
+        "japanese_macaque",
+        "call",
+        "alarm",
+        0.5,
+        0.9,
+        UNMEASURED,
+        wild_mammals::macaque_alarm
+    ),
+    sound!(
+        "japanese_macaque",
+        "threat",
+        "grunt",
+        0.5,
+        0.8,
+        UNMEASURED,
+        wild_mammals::macaque_threat
+    ),
+    sound!(
+        "japanese_macaque",
+        "call",
+        "food",
+        0.5,
+        0.5,
+        UNMEASURED,
+        wild_mammals::macaque_food
+    ),
+    sound!(
+        "japanese_marten",
+        "threat",
+        "chatter",
+        0.5,
+        0.7,
+        UNMEASURED,
+        wild_mammals::marten_chatter
+    ),
+    sound!(
+        "japanese_marten",
+        "hurt",
+        "squeal",
+        0.5,
+        1.0,
+        UNMEASURED,
+        wild_mammals::marten_hurt
+    ),
+    sound!(
+        "japanese_weasel",
+        "threat",
+        "chitter",
+        0.5,
+        0.7,
+        UNMEASURED,
+        wild_mammals::weasel_chitter
+    ),
+    sound!(
+        "japanese_weasel",
+        "hurt",
+        "squeal",
+        0.5,
+        1.0,
+        UNMEASURED,
+        wild_mammals::weasel_hurt
+    ),
+    sound!(
+        "badger",
+        "threat",
+        "huff",
+        0.5,
+        0.7,
+        UNMEASURED,
+        wild_mammals::badger_huff
+    ),
+    sound!(
+        "badger",
+        "hurt",
+        "squeal",
+        0.5,
+        1.0,
+        UNMEASURED,
+        wild_mammals::badger_hurt
+    ),
+    sound!(
+        "river_otter",
+        "call",
+        "whistle",
+        0.5,
+        0.5,
+        PROXY_OTTER,
+        wild_mammals::otter_whistle
+    ),
+    sound!(
+        "river_otter",
+        "threat",
+        "chitter",
+        0.5,
+        0.8,
+        PROXY_OTTER,
+        wild_mammals::otter_threat
+    ),
+    sound!(
+        "river_otter",
+        "hurt",
+        "squeal",
+        0.5,
+        1.0,
+        PROXY_OTTER,
+        wild_mammals::otter_hurt
+    ),
+    sound!(
+        "hare",
+        "hurt",
+        "scream",
+        0.5,
+        1.0,
+        UNMEASURED,
+        wild_mammals::hare_scream
+    ),
+    sound!(
+        "japanese_squirrel",
+        "call",
+        "chatter",
+        0.5,
+        0.7,
+        UNMEASURED,
+        wild_mammals::squirrel_chatter
+    ),
+    sound!(
+        "japanese_squirrel",
+        "hurt",
+        "squeal",
+        0.5,
+        1.0,
+        UNMEASURED,
+        wild_mammals::squirrel_hurt
+    ),
+    sound!(
+        "giant_flying_squirrel",
+        "call",
+        "churr",
+        0.5,
+        0.5,
+        UNMEASURED,
+        wild_mammals::flying_squirrel_churr
+    ),
+    sound!(
+        "giant_flying_squirrel",
+        "hurt",
+        "squeal",
+        0.5,
+        1.0,
+        UNMEASURED,
+        wild_mammals::flying_squirrel_hurt
+    ),
+    sound!(
+        "field_mouse",
+        "hurt",
+        "squeak",
+        0.3,
+        1.0,
+        UNMEASURED,
+        wild_mammals::mouse_squeak
+    ),
+    sound!(
+        "forest_mouse",
+        "hurt",
+        "squeak",
+        0.6,
+        1.0,
+        UNMEASURED,
+        wild_mammals::mouse_squeak
+    ),
+    sound!(
+        "japanese_sea_lion",
+        "call",
+        "bark",
+        0.7,
+        0.6,
+        PROXY_SEA_LION,
+        wild_mammals::sea_lion_bark
+    ),
+    sound!(
+        "japanese_sea_lion",
+        "threat",
+        "roar",
+        0.9,
+        0.9,
+        PROXY_SEA_LION,
+        wild_mammals::sea_lion_roar
+    ),
+    sound!(
+        "japanese_sea_lion",
+        "hurt",
+        "cry",
+        0.7,
+        1.0,
+        PROXY_SEA_LION,
+        wild_mammals::sea_lion_hurt
+    ),
+    sound!(
+        "horse",
+        "call",
+        "whinny",
+        0.5,
+        0.6,
+        UNMEASURED,
+        wild_mammals::horse_whinny
+    ),
+    sound!(
+        "horse",
+        "call",
+        "nicker",
+        0.5,
+        0.3,
+        UNMEASURED,
+        wild_mammals::horse_nicker
+    ),
+    sound!(
+        "horse",
+        "threat",
+        "snort",
+        0.5,
+        0.7,
+        UNMEASURED,
+        wild_mammals::horse_snort
+    ),
+    sound!(
+        "horse",
+        "hurt",
+        "squeal",
+        0.5,
+        1.0,
+        UNMEASURED,
+        wild_mammals::horse_squeal
+    ),
+    sound!(
+        "wild_boar_piglet",
+        "call",
+        "grunt",
+        0.1,
+        0.4,
+        UNMEASURED,
+        mammals::boar_grunt
+    ),
+    sound!(
+        "black_kite",
+        "call",
+        "whistle",
+        0.5,
+        0.5,
+        UNMEASURED,
+        wild_birds::black_kite_call
+    ),
+    sound!(
+        "golden_eagle",
+        "call",
+        "yelp",
+        0.5,
+        0.5,
+        UNMEASURED,
+        wild_birds::golden_eagle_call
+    ),
+    sound!(
+        "black_tailed_gull",
+        "call",
+        "mew",
+        0.5,
+        0.5,
+        UNMEASURED,
+        wild_birds::gull_mew
+    ),
+    sound!(
+        "black_tailed_gull",
+        "threat",
+        "alarm",
+        0.5,
+        1.0,
+        UNMEASURED,
+        wild_birds::gull_alarm
+    ),
+    sound!(
+        "grey_heron",
+        "call",
+        "croak",
+        0.5,
+        0.5,
+        UNMEASURED,
+        wild_birds::heron_croak
+    ),
+    sound!(
+        "red_crowned_crane",
+        "call",
+        "trumpet",
+        0.5,
+        0.5,
+        UNMEASURED,
+        wild_birds::crane_call
+    ),
+    sound!(
+        "red_crowned_crane",
+        "call",
+        "unison",
+        0.5,
+        0.7,
+        UNMEASURED,
+        wild_birds::crane_unison
+    ),
+    sound!(
+        "mandarin_duck",
+        "call",
+        "whistle",
+        0.5,
+        0.5,
+        UNMEASURED,
+        wild_birds::mandarin_whistle
+    ),
+    sound!(
+        "mandarin_duck",
+        "call",
+        "cluck",
+        0.5,
+        0.5,
+        UNMEASURED,
+        wild_birds::mandarin_cluck
+    ),
+    sound!(
+        "cormorant",
+        "call",
+        "croak",
+        0.5,
+        0.5,
+        UNMEASURED,
+        wild_birds::cormorant_croak
+    ),
+    sound!(
+        "green_pheasant",
+        "call",
+        "crow",
+        0.5,
+        0.6,
+        UNMEASURED,
+        wild_birds::green_pheasant_crow
+    ),
+    sound!(
+        "green_pheasant",
+        "takeoff",
+        "flush",
+        0.5,
+        1.0,
+        UNMEASURED,
+        wild_birds::green_pheasant_flush
+    ),
+    sound!(
+        "copper_pheasant",
+        "call",
+        "call",
+        0.5,
+        0.5,
+        UNMEASURED,
+        wild_birds::copper_pheasant_call
+    ),
+    sound!(
+        "copper_pheasant",
+        "takeoff",
+        "flush",
+        0.5,
+        1.0,
+        UNMEASURED,
+        wild_birds::copper_pheasant_flush
+    ),
+    sound!(
+        "rock_ptarmigan",
+        "call",
+        "rattle",
+        0.5,
+        0.5,
+        UNMEASURED,
+        wild_birds::ptarmigan_call
+    ),
+    sound!(
+        "woodpecker",
+        "call",
+        "call",
+        0.5,
+        0.5,
+        UNMEASURED,
+        wild_birds::woodpecker_call
+    ),
+    sound!(
+        "woodpecker",
+        "call",
+        "rattle",
+        0.5,
+        0.6,
+        UNMEASURED,
+        wild_birds::woodpecker_rattle
+    ),
+    sound!(
+        "woodpecker",
+        "graze",
+        "drum",
+        0.5,
+        0.5,
+        UNMEASURED,
+        wild_birds::woodpecker_drum
+    ),
+    sound!(
+        "japanese_white_eye",
+        "call",
+        "contact",
+        0.5,
+        0.5,
+        UNMEASURED,
+        wild_birds::white_eye_call
+    ),
+    sound!(
+        "japanese_white_eye",
+        "call",
+        "song",
+        0.5,
+        0.5,
+        UNMEASURED,
+        wild_birds::white_eye_song
+    ),
+    sound!(
+        "tree_sparrow",
+        "call",
+        "chirp",
+        0.5,
+        0.5,
+        UNMEASURED,
+        wild_birds::sparrow_chirp_call
+    ),
+    sound!(
+        "tree_sparrow",
+        "call",
+        "chatter",
+        0.5,
+        0.6,
+        UNMEASURED,
+        wild_birds::sparrow_chatter
+    ),
+    sound!(
+        "barn_swallow",
+        "call",
+        "twitter",
+        0.5,
+        0.5,
+        UNMEASURED,
+        wild_birds::swallow_twitter
+    ),
+    sound!(
+        "barn_swallow",
+        "call",
+        "alarm",
+        0.5,
+        0.9,
+        UNMEASURED,
+        wild_birds::swallow_alarm
+    ),
+    sound!(
+        "common_kingfisher",
+        "call",
+        "whistle",
+        0.5,
+        0.5,
+        UNMEASURED,
+        wild_birds::kingfisher_call
+    ),
+    sound!(
+        "common_sandpiper",
+        "call",
+        "piping",
+        0.5,
+        0.5,
+        UNMEASURED,
+        wild_birds::sandpiper_call
+    ),
+    sound!(
+        "niinii_zemi",
+        "call",
+        "song",
+        0.5,
+        0.5,
+        UNMEASURED,
+        wild_small::niinii_call
+    ),
+    sound!(
+        "abura_zemi",
+        "call",
+        "song",
+        0.5,
+        0.5,
+        UNMEASURED,
+        wild_small::abura_call
+    ),
+    sound!(
+        "kuma_zemi",
+        "call",
+        "song",
+        0.5,
+        0.5,
+        UNMEASURED,
+        wild_small::kuma_call
+    ),
+    sound!(
+        "higurashi",
+        "call",
+        "song",
+        0.5,
+        0.5,
+        UNMEASURED,
+        wild_small::higurashi_call
+    ),
+    sound!(
+        "tsukutsuku_boshi",
+        "call",
+        "song",
+        0.5,
+        0.5,
+        UNMEASURED,
+        wild_small::tsukutsuku_call
+    ),
+    sound!(
+        "grasshopper",
+        "call",
+        "rasp",
+        0.5,
+        0.5,
+        UNMEASURED,
+        wild_small::grasshopper_call
+    ),
+    sound!(
+        "rhinoceros_beetle",
+        "fly",
+        "buzz",
+        0.5,
+        0.5,
+        UNMEASURED,
+        wild_small::rhinoceros_beetle_fly
+    ),
+    sound!(
+        "stag_beetle",
+        "fly",
+        "buzz",
+        0.5,
+        0.5,
+        UNMEASURED,
+        wild_small::stag_beetle_fly
+    ),
+    sound!(
+        "dragonfly",
+        "fly",
+        "rustle",
+        0.5,
+        0.5,
+        UNMEASURED,
+        wild_small::dragonfly_fly
+    ),
+    sound!(
+        "brown_frog",
+        "call",
+        "croak",
+        0.5,
+        0.5,
+        UNMEASURED,
+        wild_small::brown_frog_call
+    ),
+    sound!(
+        "japanese_toad",
+        "call",
+        "croak",
+        0.5,
+        0.5,
+        UNMEASURED,
+        wild_small::toad_call
+    ),
+    sound!(
+        "japanese_striped_snake",
+        "threat",
+        "hiss",
+        0.3,
+        0.8,
+        UNMEASURED,
+        insects::snake_hiss
+    ),
+    sound!(loop "niinii_zemi", "chorus", UNMEASURED, wild_small::niinii_chorus),
+    sound!(loop "abura_zemi", "chorus", UNMEASURED, wild_small::abura_chorus),
+    sound!(loop "kuma_zemi", "chorus", UNMEASURED, wild_small::kuma_chorus),
+    sound!(loop "higurashi", "chorus", UNMEASURED, wild_small::higurashi_chorus),
+    sound!(loop "tsukutsuku_boshi", "chorus", UNMEASURED, wild_small::tsukutsuku_chorus),
+    sound!(loop "brown_frog", "chorus", UNMEASURED, wild_small::brown_frog_chorus),
+    sound!(loop "japanese_toad", "chorus", UNMEASURED, wild_small::toad_chorus),
+    sound!(
+        "japanese_serow",
+        "hurt",
+        "bleat",
+        0.5,
+        1.0,
+        UNMEASURED,
+        wild_mammals::serow_hurt
+    ),
+    sound!(
+        "tanuki",
+        "hurt",
+        "squeal",
+        0.5,
+        1.0,
+        UNMEASURED,
+        wild_mammals::tanuki_hurt
+    ),
+    sound!(
+        "bat",
+        "hurt",
+        "squeak",
+        0.5,
+        1.0,
+        UNMEASURED,
+        wild_mammals::bat_squeak
+    ),
+    sound!(
+        "bat",
+        "perch",
+        "chatter",
+        0.5,
+        0.5,
+        UNMEASURED,
+        wild_mammals::bat_chatter
+    ),
+    sound!(
+        "sika_deer",
+        "call",
+        "young_bleat",
+        0.1,
+        0.5,
+        UNMEASURED,
+        wild_mammals::sika_fawn_bleat
+    ),
+    sound!(
+        "japanese_serow",
+        "call",
+        "young_bleat",
+        0.1,
+        0.5,
+        UNMEASURED,
+        wild_mammals::serow_kid_bleat
+    ),
+    sound!(
+        "asiatic_black_bear",
+        "call",
+        "young_bawl",
+        0.1,
+        0.6,
+        UNMEASURED,
+        wild_mammals::bear_cub_bawl
+    ),
+    sound!(
+        "snow_leopard",
+        "call",
+        "young_mew",
+        0.1,
+        0.5,
+        UNMEASURED,
+        wild_mammals::leopard_cub_mew
+    ),
+    sound!(
+        "red_fox",
+        "call",
+        "young_whimper",
+        0.1,
+        0.5,
+        UNMEASURED,
+        wild_mammals::fox_kit_whimper
+    ),
+    sound!(
+        "tanuki",
+        "call",
+        "young_whine",
+        0.1,
+        0.5,
+        UNMEASURED,
+        wild_mammals::tanuki_pup_whine
+    ),
+    sound!(
+        "japanese_macaque",
+        "call",
+        "young_coo",
+        0.1,
+        0.5,
+        UNMEASURED,
+        wild_mammals::macaque_infant_coo
+    ),
+    sound!(
+        "river_otter",
+        "call",
+        "young_whistle",
+        0.1,
+        0.5,
+        PROXY_OTTER,
+        wild_mammals::otter_pup_whistle
+    ),
+    sound!(
+        "shiba_inu",
+        "call",
+        "young_whimper",
+        0.1,
+        0.5,
+        UNMEASURED,
+        wild_mammals::puppy_whimper
+    ),
+    sound!(
+        "akita_inu",
+        "call",
+        "young_whimper",
+        0.1,
+        0.5,
+        UNMEASURED,
+        wild_mammals::puppy_whimper
+    ),
+    sound!(
+        "japanese_bobtail_cat",
+        "call",
+        "young_mew",
+        0.1,
+        0.5,
+        UNMEASURED,
+        wild_mammals::kitten_mew
+    ),
+    sound!(
+        "cattle",
+        "call",
+        "young_moo",
+        0.1,
+        0.5,
+        UNMEASURED,
+        wild_mammals::calf_moo
+    ),
+    sound!(
+        "horse",
+        "call",
+        "young_whinny",
+        0.1,
+        0.6,
+        UNMEASURED,
+        wild_mammals::foal_whinny
+    ),
+    sound!(
+        "large_billed_crow",
+        "hurt",
+        "squawk",
+        0.5,
+        1.0,
+        UNMEASURED,
+        wild_birds::crow_hurt
+    ),
+    sound!(
+        "carrion_crow",
+        "hurt",
+        "squawk",
+        0.5,
+        1.0,
+        UNMEASURED,
+        wild_birds::crow_hurt
+    ),
+    sound!(
+        "black_kite",
+        "hurt",
+        "squawk",
+        0.5,
+        1.0,
+        UNMEASURED,
+        wild_birds::black_kite_hurt
+    ),
+    sound!(
+        "golden_eagle",
+        "hurt",
+        "squawk",
+        0.5,
+        1.0,
+        UNMEASURED,
+        wild_birds::golden_eagle_hurt
+    ),
+    sound!(
+        "ural_owl",
+        "hurt",
+        "squawk",
+        0.5,
+        1.0,
+        UNMEASURED,
+        wild_birds::ural_owl_hurt
+    ),
+    sound!(
+        "grey_heron",
+        "hurt",
+        "squawk",
+        0.5,
+        1.0,
+        UNMEASURED,
+        wild_birds::heron_hurt
+    ),
+    sound!(
+        "red_crowned_crane",
+        "hurt",
+        "squawk",
+        0.5,
+        1.0,
+        UNMEASURED,
+        wild_birds::crane_hurt
+    ),
+    sound!(
+        "green_pheasant",
+        "hurt",
+        "squawk",
+        0.5,
+        1.0,
+        UNMEASURED,
+        wild_birds::pheasant_hurt
+    ),
+    sound!(
+        "copper_pheasant",
+        "hurt",
+        "squawk",
+        0.5,
+        1.0,
+        UNMEASURED,
+        wild_birds::pheasant_hurt
+    ),
+    sound!(
+        "rock_ptarmigan",
+        "hurt",
+        "squawk",
+        0.5,
+        1.0,
+        UNMEASURED,
+        wild_birds::ptarmigan_hurt
+    ),
+    sound!(
+        "rock_ptarmigan",
+        "takeoff",
+        "flush",
+        0.5,
+        1.0,
+        UNMEASURED,
+        wild_birds::ptarmigan_flush
+    ),
+    sound!(
+        "rock_pigeon",
+        "hurt",
+        "squawk",
+        0.5,
+        1.0,
+        UNMEASURED,
+        wild_birds::pigeon_hurt
+    ),
+    sound!(
+        "rock_pigeon",
+        "takeoff",
+        "clap",
+        0.5,
+        1.0,
+        UNMEASURED,
+        wild_birds::pigeon_takeoff
+    ),
+    sound!(
+        "tree_sparrow",
+        "hurt",
+        "squawk",
+        0.5,
+        1.0,
+        UNMEASURED,
+        wild_birds::sparrow_hurt
+    ),
+    sound!(
+        "japanese_white_eye",
+        "hurt",
+        "squawk",
+        0.5,
+        1.0,
+        UNMEASURED,
+        wild_birds::white_eye_hurt
+    ),
+    sound!(
+        "brown_frog",
+        "hurt",
+        "scream",
+        0.5,
+        1.0,
+        UNMEASURED,
+        wild_small::brown_frog_hurt
+    ),
+    sound!(
+        "tree_frog",
+        "hurt",
+        "scream",
+        0.5,
+        1.0,
+        UNMEASURED,
+        wild_small::tree_frog_hurt
+    ),
+    sound!(
+        "japanese_toad",
+        "hurt",
+        "release",
+        0.5,
+        1.0,
+        UNMEASURED,
+        wild_small::toad_release
+    ),
+    sound!(
+        "japanese_pond_turtle",
+        "alert",
+        "hiss",
+        0.5,
+        0.7,
+        UNMEASURED,
+        wild_small::pond_turtle_hiss
+    ),
+    sound!(
+        "loggerhead_sea_turtle",
+        "swim",
+        "breath",
+        0.5,
+        0.5,
+        UNMEASURED,
+        wild_small::loggerhead_breath
+    ),
+    sound!(
+        "koi",
+        "gulp",
+        "gulp",
+        0.5,
+        0.5,
+        UNMEASURED,
+        wild_small::koi_gulp
+    ),
+    sound!(
+        "cicada",
+        "hurt",
+        "squawk",
+        0.5,
+        1.0,
+        UNMEASURED,
+        wild_small::cicada_squawk
+    ),
+    sound!(
+        "rhinoceros_beetle",
+        "threat",
+        "squeak",
+        0.5,
+        0.8,
+        UNMEASURED,
+        wild_small::rhinoceros_beetle_squeak
+    ),
+    sound!(
+        "stag_beetle",
+        "threat",
+        "squeak",
+        0.5,
+        0.8,
+        UNMEASURED,
+        wild_small::stag_beetle_squeak
+    ),
+    sound!(
+        "grasshopper",
+        "run",
+        "flight",
+        0.5,
+        0.5,
+        UNMEASURED,
+        wild_small::grasshopper_flight
+    ),
+    sound!(
+        "spiny_lobster",
+        "hurt",
+        "rasp",
+        0.5,
+        1.0,
+        UNMEASURED,
+        wild_small::spiny_lobster_rasp
+    ),
+    sound!(
+        "sika_deer",
+        "threat",
+        "stamp",
+        0.5,
+        0.8,
+        UNMEASURED,
+        wild_mammals::sika_stamp
+    ),
+    sound!(
+        "mamushi",
+        "hurt",
+        "pain_hiss",
+        0.4,
+        1.0,
+        UNMEASURED,
+        wild_small::snake_hurt_hiss
+    ),
+    sound!(
+        "rat_snake",
+        "hurt",
+        "pain_hiss",
+        0.8,
+        1.0,
+        UNMEASURED,
+        wild_small::snake_hurt_hiss
+    ),
+    sound!(
+        "japanese_striped_snake",
+        "hurt",
+        "pain_hiss",
+        0.3,
+        1.0,
+        UNMEASURED,
+        wild_small::snake_hurt_hiss
+    ),
+    sound!(
+        "japanese_pond_turtle",
+        "hurt",
+        "pain_hiss",
+        0.2,
+        1.0,
+        UNMEASURED,
+        wild_small::turtle_hurt
+    ),
+    sound!(
+        "loggerhead_sea_turtle",
+        "hurt",
+        "exhale",
+        0.9,
+        1.0,
+        UNMEASURED,
+        wild_small::turtle_hurt
+    ),
+    sound!(
+        "dragonfly",
+        "hurt",
+        "buzz",
+        0.5,
+        1.0,
+        UNMEASURED,
+        wild_small::dragonfly_hurt
+    ),
+    sound!(
+        "rhinoceros_beetle",
+        "hurt",
+        "struggle",
+        0.5,
+        1.0,
+        UNMEASURED,
+        wild_small::rhinoceros_beetle_squeak
+    ),
+    sound!(
+        "stag_beetle",
+        "hurt",
+        "struggle",
+        0.5,
+        1.0,
+        UNMEASURED,
+        wild_small::stag_beetle_squeak
+    ),
 ];
+
+/// jTalk kind → the jSword kind it belongs to, as jSword's
+/// `art/models/animals/catalog.json` names it. Several jTalk kinds can
+/// belong to one jSword kind (the cicada species, the two crows, the piglet).
+static JSWORD_KINDS: &[(&str, &str)] = &[
+    ("shiba_inu", "Shiba Inu"),
+    ("akita_inu", "Akita Inu"),
+    ("japanese_wolf", "Japanese wolf"),
+    ("japanese_bobtail_cat", "Japanese bobtail cat"),
+    ("cattle", "Cattle"),
+    ("wild_boar", "Wild boar"),
+    ("wild_boar_piglet", "Wild boar"),
+    ("japanese_macaque", "Japanese macaque"),
+    ("large_billed_crow", "Crow"),
+    ("carrion_crow", "Crow"),
+    ("ural_owl", "Ural owl"),
+    ("rock_pigeon", "Rock pigeon"),
+    ("minmin_zemi", "Cicada"),
+    ("niinii_zemi", "Cicada"),
+    ("abura_zemi", "Cicada"),
+    ("kuma_zemi", "Cicada"),
+    ("higurashi", "Cicada"),
+    ("tsukutsuku_boshi", "Cicada"),
+    ("cicada", "Cicada"),
+    ("cricket", "Cricket"),
+    ("tree_frog", "Tree frog"),
+    ("brown_frog", "Brown frog"),
+    ("japanese_toad", "Japanese toad"),
+    ("mamushi", "Mamushi viper"),
+    ("rat_snake", "Japanese rat snake"),
+    ("japanese_striped_snake", "Japanese striped snake"),
+    ("japanese_pond_turtle", "Japanese pond turtle"),
+    ("loggerhead_sea_turtle", "Loggerhead sea turtle"),
+    ("sika_deer", "Sika deer"),
+    ("japanese_serow", "Japanese serow"),
+    ("asiatic_black_bear", "Asiatic black bear"),
+    ("snow_leopard", "Snow leopard"),
+    ("red_fox", "Red fox"),
+    ("tanuki", "Tanuki"),
+    ("japanese_marten", "Japanese marten"),
+    ("japanese_weasel", "Japanese weasel"),
+    ("badger", "Badger"),
+    ("river_otter", "River otter"),
+    ("hare", "Hare"),
+    ("japanese_squirrel", "Japanese squirrel"),
+    ("giant_flying_squirrel", "Giant flying squirrel"),
+    ("field_mouse", "Field mouse"),
+    ("forest_mouse", "Forest mouse"),
+    ("bat", "Bat"),
+    ("japanese_sea_lion", "Japanese sea lion"),
+    ("horse", "Horse"),
+    ("black_kite", "Black kite"),
+    ("golden_eagle", "Golden eagle"),
+    ("black_tailed_gull", "Black-tailed gull"),
+    ("grey_heron", "Grey heron"),
+    ("red_crowned_crane", "Red-crowned crane"),
+    ("mandarin_duck", "Mandarin duck"),
+    ("cormorant", "Cormorant"),
+    ("green_pheasant", "Green pheasant"),
+    ("copper_pheasant", "Copper pheasant"),
+    ("rock_ptarmigan", "Rock ptarmigan"),
+    ("woodpecker", "Woodpecker"),
+    ("japanese_white_eye", "Japanese white-eye"),
+    ("tree_sparrow", "Tree sparrow"),
+    ("barn_swallow", "Barn swallow"),
+    ("common_kingfisher", "Common kingfisher"),
+    ("common_sandpiper", "Common sandpiper"),
+    ("grasshopper", "Grasshopper"),
+    ("rhinoceros_beetle", "Rhinoceros beetle"),
+    ("stag_beetle", "Stag beetle"),
+    ("dragonfly", "Dragonfly"),
+    ("koi", "Koi"),
+    ("spiny_lobster", "Spiny lobster"),
+];
+
+/// The jSword kind a jTalk kind belongs to.
+pub fn jsword_kind(kind: &str) -> Option<&'static str> {
+    JSWORD_KINDS
+        .iter()
+        .find(|(k, _)| *k == kind)
+        .map(|(_, name)| *name)
+}
 
 /// Seconds of a delivered ambience loop.
 pub const LOOP_SECONDS: f64 = 32.0;
@@ -504,7 +1805,7 @@ pub fn render_call(
         hash = (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
     }
     let mut rng = Rng::new(options.seed ^ hash);
-    let raw = (entry.render)(&mut rng, &params, rate);
+    let raw = (entry.render)(&params, rate, &mut rng);
     let samples = if entry.looped {
         finish_loop(raw, rate)
     } else {
@@ -713,6 +2014,30 @@ mod tests {
             "aliased energy ratio {}",
             low_energy / total
         );
+    }
+
+    #[test]
+    fn every_sound_names_its_jsword_kind() {
+        for entry in SOUNDS {
+            assert!(
+                jsword_kind(entry.kind).is_some(),
+                "{} has no jSword kind",
+                entry.kind
+            );
+        }
+    }
+
+    #[test]
+    fn each_kind_names_its_sounds_once() {
+        let mut seen = std::collections::HashSet::new();
+        for entry in SOUNDS {
+            assert!(
+                seen.insert((entry.kind, entry.sound)),
+                "{} {} twice",
+                entry.kind,
+                entry.sound
+            );
+        }
     }
 
     #[test]

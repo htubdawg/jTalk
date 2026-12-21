@@ -7,7 +7,7 @@ use super::source::{Formant, Rough, VocalCall, render_vocal, render_whistle};
 
 /// One caw. `harsh` 0 is the clearer "kaa" of the large-billed crow, 1 the
 /// rolled "graa" of the carrion crow.
-fn one_caw(rng: &mut Rng, harsh: f64, arousal: f64, rate: f64) -> Vec<f64> {
+fn one_caw(harsh: f64, arousal: f64, rate: f64, rng: &mut Rng) -> Vec<f64> {
     // Targets (crow recordings): caws about 0.2-0.45 s, energy in one band
     // at 1.3-2.2 kHz, below 900 Hz about 16 dB down and 3-6 kHz about 14 dB
     // down, HNR around 2 dB. A 160 Hz source matched those numbers but was
@@ -62,13 +62,13 @@ fn one_caw(rng: &mut Rng, harsh: f64, arousal: f64, rate: f64) -> Vec<f64> {
     render_vocal(&call, rng, rate)
 }
 
-fn caw_bout(rng: &mut Rng, harsh: f64, p: &Params, alarm: bool, rate: f64) -> Vec<f64> {
+fn caw_bout(harsh: f64, p: &Params, alarm: bool, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let count = if alarm { rng.int(4, 7) } else { rng.int(2, 4) };
     let arousal = if alarm { 1.0 } else { p.arousal };
     let mut out = Vec::new();
     let mut at = 0.0;
     for index in 0..count {
-        let caw = one_caw(rng, harsh, arousal, rate);
+        let caw = one_caw(harsh, arousal, rate, rng);
         // Later caws in a bout are a little softer.
         let gain = rng.range(0.8, 1.0) * (1.0 - 0.06 * index as f64);
         mix_at(&mut out, &caw, at, gain, rate);
@@ -78,24 +78,24 @@ fn caw_bout(rng: &mut Rng, harsh: f64, p: &Params, alarm: bool, rate: f64) -> Ve
     out
 }
 
-pub fn large_billed_crow_caw(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
-    caw_bout(rng, 0.2, p, false, rate)
+pub fn large_billed_crow_caw(p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
+    caw_bout(0.2, p, false, rate, rng)
 }
 
-pub fn large_billed_crow_alarm(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
-    caw_bout(rng, 0.35, p, true, rate)
+pub fn large_billed_crow_alarm(p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
+    caw_bout(0.35, p, true, rate, rng)
 }
 
-pub fn carrion_crow_caw(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
-    caw_bout(rng, 0.85, p, false, rate)
+pub fn carrion_crow_caw(p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
+    caw_bout(0.85, p, false, rate, rng)
 }
 
-pub fn carrion_crow_alarm(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
-    caw_bout(rng, 1.0, p, true, rate)
+pub fn carrion_crow_alarm(p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
+    caw_bout(1.0, p, true, rate, rng)
 }
 
 /// One hooted note: a soft, breathy, low whistle.
-fn hoot(rng: &mut Rng, hz: f64, duration: f64, rate: f64) -> Vec<f64> {
+fn hoot(hz: f64, duration: f64, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let f0 = Curve(vec![
         (0.0, hz * 0.92),
         (0.3, hz),
@@ -107,14 +107,14 @@ fn hoot(rng: &mut Rng, hz: f64, duration: f64, rate: f64) -> Vec<f64> {
 }
 
 /// Ural owl territorial song: "wo-hoo", a pause, then "wohu-huwohu".
-pub fn ural_owl_hoot(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
+pub fn ural_owl_hoot(p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let hz = rng.vary(lerp(420.0, 340.0, p.size), 0.06);
     let mut out = Vec::new();
     let length = rng.vary(0.22, 0.15);
-    let first = hoot(rng, hz * 0.95, length, rate);
+    let first = hoot(hz * 0.95, length, rate, rng);
     mix_at(&mut out, &first, 0.0, 0.8, rate);
     let length = rng.vary(0.45, 0.15);
-    let second = hoot(rng, hz, length, rate);
+    let second = hoot(hz, length, rate, rng);
     mix_at(&mut out, &second, 0.3, 1.0, rate);
     if rng.chance(0.7) {
         let mut at = 0.3 + 0.45 + rng.range(1.3, 2.2);
@@ -125,7 +125,7 @@ pub fn ural_owl_hoot(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
             (0.35, 1.0, 0.98),
         ] {
             let length = rng.vary(length, 0.1);
-            let note = hoot(rng, hz * pitch, length, rate);
+            let note = hoot(hz * pitch, length, rate, rng);
             mix_at(&mut out, &note, at, level, rate);
             at += note.len() as f64 / rate + rng.range(0.06, 0.12);
         }
@@ -134,7 +134,7 @@ pub fn ural_owl_hoot(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
 }
 
 /// The higher call of the Ural owl: a hoarse bark-like "kuwa".
-pub fn ural_owl_call(rng: &mut Rng, _p: &Params, rate: f64) -> Vec<f64> {
+pub fn ural_owl_call(_p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let duration = rng.vary(0.45, 0.15);
     let mean = rng.vary(900.0, 0.1);
     let f0 = Curve(vec![(0.0, mean * 0.8), (0.3, mean), (1.0, mean * 0.75)]);
@@ -158,7 +158,7 @@ pub fn ural_owl_call(rng: &mut Rng, _p: &Params, rate: f64) -> Vec<f64> {
 
 /// Rock pigeon coo: "oo-roo-coo", a low, nasal coo with a burr (a fast
 /// amplitude trill) in the middle note.
-pub fn rock_pigeon_coo(rng: &mut Rng, _p: &Params, rate: f64) -> Vec<f64> {
+pub fn rock_pigeon_coo(_p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let base = rng.vary(520.0, 0.06);
     let mut out = Vec::new();
     let notes = [(0.18, 0.95, 0.0), (0.45, 1.06, 1.0), (0.3, 0.9, 0.0)];

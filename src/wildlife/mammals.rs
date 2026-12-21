@@ -38,7 +38,7 @@ pub(super) fn mouth_formants(
 
 /// A breakpoint curve that wobbles randomly around `base` at about `hz`
 /// points per second: irregular amplitude in growls and purrs.
-pub(super) fn jagged(rng: &mut Rng, duration: f64, hz: f64, base: &Curve, depth: f64) -> Curve {
+pub(super) fn jagged(duration: f64, hz: f64, base: &Curve, depth: f64, rng: &mut Rng) -> Curve {
     let count = (duration * hz).ceil().max(2.0) as usize;
     let points = (0..=count)
         .map(|i| {
@@ -57,7 +57,7 @@ fn dog_tract(size: f64) -> f64 {
     lerp(0.125, 0.17, size)
 }
 
-fn one_bark(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
+fn one_bark(p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
     // Targets (dog recordings, 6-19 kg vs 32-36 kg dogs): f0 560 / 525 Hz,
     // 0.15 / 0.16 s, HNR 7 / 4.7 dB, centroid 940 / 800 Hz, loudest at
     // 35 / 50 ms, pitch moving only about half a semitone.
@@ -131,19 +131,19 @@ fn one_bark(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
     render_vocal(&call, rng, rate)
 }
 
-pub fn dog_bark(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
-    one_bark(rng, p, rate)
+pub fn dog_bark(p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
+    one_bark(p, rate, rng)
 }
 
 /// A bout of two to five barks at irregular intervals; excited dogs bark
 /// faster and each bark varies.
-pub fn dog_bark_bout(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
+pub fn dog_bark_bout(p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let count = rng.int(2, 3 + (2.0 * p.arousal) as usize);
     let mut out = Vec::new();
     let mut at = 0.0;
     let gap = lerp(0.55, 0.3, p.arousal);
     for _ in 0..count {
-        let bark = one_bark(rng, p, rate);
+        let bark = one_bark(p, rate, rng);
         let gain = rng.range(0.75, 1.0);
         mix_at(&mut out, &bark, at, gain, rate);
         at += bark.len() as f64 / rate + rng.vary(gap, 0.3) - 0.1;
@@ -152,12 +152,12 @@ pub fn dog_bark_bout(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
 }
 
 pub(super) fn growl_call(
-    rng: &mut Rng,
     duration: f64,
     f0_mean: f64,
     tract: f64,
     open: f64,
     rate: f64,
+    rng: &mut Rng,
 ) -> Vec<f64> {
     let f0 = Curve(vec![
         (0.0, f0_mean * rng.range(0.8, 0.95)),
@@ -166,7 +166,7 @@ pub(super) fn growl_call(
         (1.0, f0_mean * rng.range(0.75, 0.9)),
     ]);
     let shape = Curve(vec![(0.0, 0.0), (0.08, 1.0), (0.85, 0.85), (1.0, 0.0)]);
-    let amp = jagged(rng, duration, 14.0, &shape, 0.35);
+    let amp = jagged(duration, 14.0, &shape, 0.35, rng);
     let mouth = Curve(vec![(0.0, 0.1), (0.2, open), (0.8, open * 0.8), (1.0, 0.1)]);
     let base = tube(tract, 5);
     let mut call = VocalCall::new(duration, f0, amp);
@@ -187,20 +187,20 @@ pub(super) fn growl_call(
         chaos: rng.range(0.6, 0.9),
         noise: 0.55,
     };
-    call.harsh = jagged(rng, duration, 5.0, &Curve::flat(1.0), 0.4);
+    call.harsh = jagged(duration, 5.0, &Curve::flat(1.0), 0.4, rng);
     call.wander_cents = 80.0;
     call.noise_floor_hz = 150.0;
     render_vocal(&call, rng, rate)
 }
 
-pub fn dog_growl(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
+pub fn dog_growl(p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let duration = rng.vary(lerp(1.0, 1.6, p.size), 0.25);
     let f0 = rng.vary(lerp(150.0, 95.0, p.size), 0.1);
     let tract = dog_tract(p.size);
-    growl_call(rng, duration, f0, tract, 0.15 + 0.4 * p.arousal, rate)
+    growl_call(duration, f0, tract, 0.15 + 0.4 * p.arousal, rate, rng)
 }
 
-pub fn dog_whine(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
+pub fn dog_whine(p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let duration = rng.vary(0.7, 0.35);
     let mean = rng.vary(lerp(1000.0, 700.0, p.size), 0.12);
     let f0 = Curve(vec![
@@ -236,7 +236,7 @@ pub fn dog_whine(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
     render_vocal(&call, rng, rate)
 }
 
-pub fn dog_yelp(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
+pub fn dog_yelp(p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let duration = rng.vary(0.16, 0.25);
     let peak = rng.vary(lerp(1400.0, 900.0, p.size), 0.12);
     let f0 = Curve(vec![
@@ -268,13 +268,13 @@ pub fn dog_yelp(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
 }
 
 /// A hurt dog: two or three yelps, falling in pitch.
-pub fn dog_yelp_hurt(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
+pub fn dog_yelp_hurt(p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let mut out = Vec::new();
     let mut at = 0.0;
     let count = rng.int(1, 3);
     let mut params = *p;
     for _ in 0..count {
-        let yelp = dog_yelp(rng, &params, rate);
+        let yelp = dog_yelp(&params, rate, rng);
         mix_at(&mut out, &yelp, at, 1.0, rate);
         at += yelp.len() as f64 / rate + rng.range(0.08, 0.2);
         params.size = (params.size + 0.15).min(1.0);
@@ -286,7 +286,7 @@ pub fn dog_yelp_hurt(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
 
 /// Japanese wolf (extinct): gray wolf proxy. Howl F0 roughly 150–780 Hz with
 /// up to 12 harmonics.
-pub(super) fn one_howl(rng: &mut Rng, mean: f64, duration: f64, rate: f64) -> Vec<f64> {
+pub(super) fn one_howl(mean: f64, duration: f64, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let start = mean * rng.range(0.6, 0.8);
     let mut points = vec![(0.0, start), (rng.range(0.08, 0.18), mean)];
     // Most howls hold, drift, and sometimes break upward partway through.
@@ -334,15 +334,15 @@ pub(super) fn one_howl(rng: &mut Rng, mean: f64, duration: f64, rate: f64) -> Ve
     render_vocal(&call, rng, rate)
 }
 
-pub fn wolf_howl(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
+pub fn wolf_howl(p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let mean = rng.vary(lerp(480.0, 360.0, p.size), 0.12);
     let duration = rng.vary(3.5, 0.25);
-    one_howl(rng, mean, duration, rate)
+    one_howl(mean, duration, rate, rng)
 }
 
 /// Three to five wolves howling together, each at its own pitch, entering
 /// one after another, with a few yips.
-pub fn wolf_chorus(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
+pub fn wolf_chorus(p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let wolves = rng.int(3, 5);
     let mut out = Vec::new();
     for wolf in 0..wolves {
@@ -353,11 +353,11 @@ pub fn wolf_chorus(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
         while at < 7.0 {
             let duration = rng.vary(2.5, 0.3);
             let pitch = mean * rng.vary(1.0, 0.06);
-            let howl = one_howl(rng, pitch, duration, rate);
+            let howl = one_howl(pitch, duration, rate, rng);
             mix_at(&mut out, &howl, at, distance, rate);
             at += duration + rng.range(0.4, 1.5);
             if rng.chance(0.35) {
-                let yip = dog_yelp(rng, &Params { size: 0.7, ..*p }, rate);
+                let yip = dog_yelp(&Params { size: 0.7, ..*p }, rate, rng);
                 mix_at(&mut out, &yip, at - 0.3, distance * 0.6, rate);
             }
         }
@@ -365,19 +365,19 @@ pub fn wolf_chorus(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
     out
 }
 
-pub fn wolf_growl(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
+pub fn wolf_growl(p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let duration = rng.vary(1.4, 0.25);
     let f0 = rng.vary(lerp(110.0, 80.0, p.size), 0.1);
-    growl_call(rng, duration, f0, 0.2, 0.3 + 0.5 * p.arousal, rate)
+    growl_call(duration, f0, 0.2, 0.3 + 0.5 * p.arousal, rate, rng)
 }
 
-pub fn wolf_yelp(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
-    dog_yelp_hurt(rng, &Params { size: 0.9, ..*p }, rate)
+pub fn wolf_yelp(p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
+    dog_yelp_hurt(&Params { size: 0.9, ..*p }, rate, rng)
 }
 
 // ---------------------------------------------------------------- cat
 
-pub fn cat_meow(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
+pub fn cat_meow(p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let duration = rng.vary(0.65 + 0.3 * p.arousal, 0.25);
     let peak = rng.vary(650.0 * (0.85 + 0.3 * p.arousal), 0.12);
     let top = rng.range(0.3, 0.5);
@@ -420,7 +420,7 @@ pub fn cat_meow(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
     render_vocal(&call, rng, rate)
 }
 
-pub fn cat_yowl(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
+pub fn cat_yowl(p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let duration = rng.vary(1.8, 0.2);
     let mean = rng.vary(600.0, 0.15);
     let mut points = vec![(0.0, mean * 0.6)];
@@ -432,13 +432,13 @@ pub fn cat_yowl(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
     points.push((1.0, mean * 0.55));
     let f0 = Curve(points);
     let amp = jagged(
-        rng,
         duration,
         4.0,
         &Curve(vec![(0.0, 0.0), (0.1, 1.0), (0.85, 0.9), (1.0, 0.0)]),
         0.25,
+        rng,
     );
-    let mouth = jagged(rng, duration, 3.0, &Curve::flat(0.6), 0.6);
+    let mouth = jagged(duration, 3.0, &Curve::flat(0.6), 0.6, rng);
     let base = tube(0.09, 4);
     let mut call = VocalCall::new(duration, f0, amp);
     call.formants = mouth_formants(
@@ -463,7 +463,7 @@ pub fn cat_yowl(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
 
 /// Purring: glottal bursts about 25 times a second on both the out-breath
 /// and the in-breath, the in-breath slightly faster and quieter.
-pub fn cat_purr(rng: &mut Rng, _p: &Params, rate: f64) -> Vec<f64> {
+pub fn cat_purr(_p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let mut out = Vec::new();
     let mut at = 0.0;
     let rate_hz = rng.vary(25.0, 0.08);
@@ -473,11 +473,11 @@ pub fn cat_purr(rng: &mut Rng, _p: &Params, rate: f64) -> Vec<f64> {
             let pulse = if inhale { rate_hz * 1.1 } else { rate_hz };
             let f0 = Curve(vec![(0.0, pulse * 0.95), (0.5, pulse), (1.0, pulse * 0.97)]);
             let amp = jagged(
-                rng,
                 duration,
                 6.0,
                 &Curve(vec![(0.0, 0.0), (0.15, 1.0), (0.85, 1.0), (1.0, 0.0)]),
                 0.15,
+                rng,
             );
             let mut call = VocalCall::new(duration, f0, amp);
             call.formants = vec![
@@ -503,7 +503,7 @@ pub fn cat_purr(rng: &mut Rng, _p: &Params, rate: f64) -> Vec<f64> {
     out
 }
 
-pub fn cat_hiss(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
+pub fn cat_hiss(p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let duration = rng.vary(1.2, 0.25);
     // A hiss is a forced out-breath: it swells over a tenth of a second or
     // more. An instant onset is heard as a whip or a slap.
@@ -538,14 +538,14 @@ pub fn cat_hiss(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
     hiss
 }
 
-pub fn cat_growl(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
+pub fn cat_growl(p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let duration = rng.vary(1.6, 0.3);
     let f0 = rng.vary(170.0, 0.12);
-    growl_call(rng, duration, f0, 0.09, 0.2 + 0.3 * p.arousal, rate)
+    growl_call(duration, f0, 0.09, 0.2 + 0.3 * p.arousal, rate, rng)
 }
 
 /// The hurt cat: a short, harsh, rising-falling screech.
-pub fn cat_screech(rng: &mut Rng, _p: &Params, rate: f64) -> Vec<f64> {
+pub fn cat_screech(_p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let duration = rng.vary(0.5, 0.25);
     let peak = rng.vary(1100.0, 0.15);
     let f0 = Curve(vec![(0.0, peak * 0.7), (0.25, peak), (1.0, peak * 0.6)]);
@@ -574,7 +574,7 @@ pub fn cat_screech(rng: &mut Rng, _p: &Params, rate: f64) -> Vec<f64> {
 
 // ---------------------------------------------------------------- cattle
 
-fn moo_call(rng: &mut Rng, p: &Params, bellow: bool, rate: f64) -> Vec<f64> {
+fn moo_call(p: &Params, bellow: bool, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let duration = rng.vary(if bellow { 1.6 } else { 1.4 }, 0.25);
     let mean = rng.vary(if bellow { 190.0 } else { 135.0 }, 0.12);
     let f0 = Curve(vec![
@@ -623,17 +623,17 @@ fn moo_call(rng: &mut Rng, p: &Params, bellow: bool, rate: f64) -> Vec<f64> {
     render_vocal(&call, rng, rate)
 }
 
-pub fn cattle_moo(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
-    moo_call(rng, p, false, rate)
+pub fn cattle_moo(p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
+    moo_call(p, false, rate, rng)
 }
 
-pub fn cattle_bellow(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
-    moo_call(rng, p, true, rate)
+pub fn cattle_bellow(p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
+    moo_call(p, true, rate, rng)
 }
 
 // ---------------------------------------------------------------- boar
 
-pub(super) fn one_grunt(rng: &mut Rng, size: f64, rate: f64) -> Vec<f64> {
+pub(super) fn one_grunt(size: f64, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let duration = rng.vary(lerp(0.12, 0.25, size), 0.25);
     let mean = rng.vary(lerp(220.0, 110.0, size), 0.15);
     let f0 = Curve(vec![(0.0, mean * 1.1), (0.4, mean), (1.0, mean * 0.8)]);
@@ -661,12 +661,12 @@ pub(super) fn one_grunt(rng: &mut Rng, size: f64, rate: f64) -> Vec<f64> {
     render_vocal(&call, rng, rate)
 }
 
-pub fn boar_grunt(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
+pub fn boar_grunt(p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let count = rng.int(1, 4);
     let mut out = Vec::new();
     let mut at = 0.0;
     for _ in 0..count {
-        let grunt = one_grunt(rng, p.size, rate);
+        let grunt = one_grunt(p.size, rate, rng);
         mix_at(&mut out, &grunt, at, rng.range(0.7, 1.0), rate);
         at += grunt.len() as f64 / rate + rng.range(0.15, 0.45);
     }
@@ -674,19 +674,19 @@ pub fn boar_grunt(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
 }
 
 /// A boar's alarm snort: a forceful burst of nasal turbulence.
-pub fn boar_snort(rng: &mut Rng, _p: &Params, rate: f64) -> Vec<f64> {
+pub fn boar_snort(_p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let duration = rng.vary(0.35, 0.2);
     let amp = Curve(vec![(0.0, 0.0), (0.04, 1.0), (0.3, 0.6), (1.0, 0.0)]);
     let centre = Curve(vec![(0.0, 1800.0), (1.0, 900.0)]);
     let mut snort = render_hiss(duration, &amp, &centre, 1800.0, 0.6, rng, rate);
-    let grunt = one_grunt(rng, 0.9, rate);
+    let grunt = one_grunt(0.9, rate, rng);
     for (sample, add) in snort.iter_mut().zip(grunt) {
         *sample += 0.35 * add;
     }
     snort
 }
 
-pub fn boar_squeal(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
+pub fn boar_squeal(p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let duration = rng.vary(lerp(0.6, 1.1, p.size), 0.3);
     let mean = rng.vary(lerp(1600.0, 900.0, p.size), 0.15);
     let f0 = Curve(vec![
@@ -714,7 +714,7 @@ pub fn boar_squeal(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
         chaos: rng.range(0.6, 1.0),
         noise: 0.4,
     };
-    call.harsh = jagged(rng, duration, 6.0, &Curve::flat(1.0), 0.4);
+    call.harsh = jagged(duration, 6.0, &Curve::flat(1.0), 0.4, rng);
     call.wander_cents = 60.0;
     render_vocal(&call, rng, rate)
 }
@@ -722,7 +722,7 @@ pub fn boar_squeal(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
 // ---------------------------------------------------------------- macaque
 
 /// The contact coo: tonal, rising then falling, lips rounded.
-pub fn macaque_coo(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
+pub fn macaque_coo(p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let duration = rng.vary(0.35, 0.3);
     let peak = rng.vary(lerp(750.0, 500.0, p.size), 0.15);
     let top = rng.range(0.25, 0.6);
@@ -760,7 +760,7 @@ pub fn macaque_coo(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
 }
 
 /// A frightened macaque's scream: high, noisy and long.
-pub fn macaque_scream(rng: &mut Rng, _p: &Params, rate: f64) -> Vec<f64> {
+pub fn macaque_scream(_p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let duration = rng.vary(0.7, 0.3);
     let mean = rng.vary(1500.0, 0.15);
     let mut wander = Wander::new(rng, 6.0, 100.0);

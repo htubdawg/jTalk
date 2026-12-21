@@ -10,13 +10,13 @@ use super::source::{Formant, Rough, VocalCall, click, render_hiss, render_vocal}
 /// A train of tymbal clicks at `pulse_hz` ringing a resonant abdomen whose
 /// centre follows `centre`. Amplitude follows `amp`.
 pub(super) fn tymbal(
-    rng: &mut Rng,
     duration: f64,
     pulse_hz: &Curve,
     centre: &Curve,
     q: f64,
     amp: &Curve,
     rate: f64,
+    rng: &mut Rng,
 ) -> Vec<f64> {
     let length = (duration * rate).round().max(1.0) as usize;
     let pulse = click(0.00012, rate);
@@ -49,7 +49,7 @@ pub(super) fn tymbal(
 
 /// One "miin" unit of Hyalessa maculaticollis: pulses ring the abdomen,
 /// which the cicada opens and closes, so the pitch rises then falls.
-fn minmin_unit(rng: &mut Rng, duration: f64, centre: f64, rate: f64) -> Vec<f64> {
+fn minmin_unit(duration: f64, centre: f64, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let pulse = Curve(vec![(0.0, 280.0), (0.5, 330.0), (1.0, 300.0)]);
     let centre = Curve(vec![
         (0.0, centre * 0.82),
@@ -58,11 +58,11 @@ fn minmin_unit(rng: &mut Rng, duration: f64, centre: f64, rate: f64) -> Vec<f64>
         (1.0, centre * 0.86),
     ]);
     let amp = Curve(vec![(0.0, 0.0), (0.3, 1.0), (0.7, 0.9), (1.0, 0.0)]);
-    tymbal(rng, duration, &pulse, &centre, 9.0, &amp, rate)
+    tymbal(duration, &pulse, &centre, 9.0, &amp, rate, rng)
 }
 
 /// One full song: a run of "miin" units that quicken, then a falling "mi-i-i".
-fn minmin_song(rng: &mut Rng, rate: f64) -> Vec<f64> {
+fn minmin_song(rate: f64, rng: &mut Rng) -> Vec<f64> {
     let centre = rng.vary(4800.0, 0.04);
     let units = rng.int(6, 12);
     let mut out = Vec::new();
@@ -70,7 +70,7 @@ fn minmin_song(rng: &mut Rng, rate: f64) -> Vec<f64> {
     for index in 0..units {
         let progress = index as f64 / units as f64;
         let length = rng.vary(0.3 - 0.08 * progress, 0.08);
-        let unit = minmin_unit(rng, length, centre, rate);
+        let unit = minmin_unit(length, centre, rate, rng);
         let gain = (0.55 + 0.6 * progress).min(1.0);
         mix_at(&mut out, &unit, at, gain, rate);
         at += length + rng.vary(0.12 - 0.04 * progress, 0.15);
@@ -79,18 +79,18 @@ fn minmin_song(rng: &mut Rng, rate: f64) -> Vec<f64> {
     let pulse = Curve(vec![(0.0, 300.0), (1.0, 220.0)]);
     let tail_centre = Curve(vec![(0.0, centre), (1.0, centre * 0.8)]);
     let amp = Curve(vec![(0.0, 0.0), (0.1, 0.9), (0.6, 0.6), (1.0, 0.0)]);
-    let tail = tymbal(rng, tail_length, &pulse, &tail_centre, 9.0, &amp, rate);
+    let tail = tymbal(tail_length, &pulse, &tail_centre, 9.0, &amp, rate, rng);
     mix_at(&mut out, &tail, at, 1.0, rate);
     out
 }
 
-pub fn minmin_call(rng: &mut Rng, _p: &Params, rate: f64) -> Vec<f64> {
-    minmin_song(rng, rate)
+pub fn minmin_call(_p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
+    minmin_song(rate, rng)
 }
 
 /// Several minmin-zemi at different distances singing in turn: the summer
 /// daytime bed.
-pub fn minmin_chorus(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
+pub fn minmin_chorus(p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let mut out = vec![0.0; (p.length * rate) as usize];
     let singers = rng.int(3, 5);
     for _ in 0..singers {
@@ -99,7 +99,7 @@ pub fn minmin_chorus(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
         let mut far = Svf::default();
         let mut voice = Vec::new();
         while at < p.length {
-            let song = minmin_song(rng, rate);
+            let song = minmin_song(rate, rng);
             if at >= 0.0 {
                 mix_at(&mut voice, &song, at, 1.0, rate);
             } else {
@@ -126,7 +126,7 @@ pub fn minmin_chorus(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
 
 /// One chirp of Teleogryllus emma: a few tonal syllables, each one closing
 /// stroke of the wings, the file teeth giving a near-pure tone.
-fn cricket_chirp(rng: &mut Rng, carrier: f64, rate: f64) -> Vec<f64> {
+fn cricket_chirp(carrier: f64, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let syllables = rng.int(3, 5);
     let mut out = Vec::new();
     let mut at = 0.0;
@@ -151,19 +151,19 @@ fn cricket_chirp(rng: &mut Rng, carrier: f64, rate: f64) -> Vec<f64> {
     out
 }
 
-pub fn cricket_call(rng: &mut Rng, _p: &Params, rate: f64) -> Vec<f64> {
+pub fn cricket_call(_p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let carrier = rng.vary(4400.0, 0.04);
     let mut out = Vec::new();
     let mut at = 0.0;
     for _ in 0..rng.int(3, 6) {
-        let chirp = cricket_chirp(rng, carrier, rate);
+        let chirp = cricket_chirp(carrier, rate, rng);
         mix_at(&mut out, &chirp, at, 1.0, rate);
         at += rng.vary(0.55, 0.15);
     }
     out
 }
 
-pub fn cricket_chorus(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
+pub fn cricket_chorus(p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let mut out = vec![0.0; (p.length * rate) as usize];
     let crickets = rng.int(8, 16);
     for _ in 0..crickets {
@@ -179,7 +179,7 @@ pub fn cricket_chorus(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
                 silent_until = at + rng.range(2.0, 6.0);
             }
             if at > silent_until {
-                let chirp = cricket_chirp(rng, carrier, rate);
+                let chirp = cricket_chirp(carrier, rate, rng);
                 mix_at(&mut out, &chirp, at, distance, rate);
             }
             at += period * (1.0 + 0.05 * drift.next()) * rng.vary(1.0, 0.03);
@@ -193,7 +193,7 @@ pub fn cricket_chorus(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
 
 /// One note of the Japanese tree frog: a short train of pulses ringing the
 /// vocal sac.
-fn tree_frog_note(rng: &mut Rng, pitch: f64, rate: f64) -> Vec<f64> {
+fn tree_frog_note(pitch: f64, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let duration = rng.vary(0.075, 0.12);
     let f0 = Curve(vec![(0.0, 170.0), (0.5, 200.0), (1.0, 180.0)]);
     let amp = Curve(vec![(0.0, 0.0), (0.15, 1.0), (0.6, 0.9), (1.0, 0.0)]);
@@ -215,25 +215,25 @@ fn tree_frog_note(rng: &mut Rng, pitch: f64, rate: f64) -> Vec<f64> {
 }
 
 /// A run of "kwa-kwa-kwa" notes.
-fn tree_frog_bout(rng: &mut Rng, pitch: f64, notes: usize, rate: f64) -> Vec<f64> {
+fn tree_frog_bout(pitch: f64, notes: usize, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let mut out = Vec::new();
     let mut at = 0.0;
     let gap = rng.vary(0.2, 0.1);
     for _ in 0..notes {
-        let note = tree_frog_note(rng, pitch, rate);
+        let note = tree_frog_note(pitch, rate, rng);
         mix_at(&mut out, &note, at, rng.range(0.85, 1.0), rate);
         at += gap * rng.vary(1.0, 0.06);
     }
     out
 }
 
-pub fn tree_frog_call(rng: &mut Rng, _p: &Params, rate: f64) -> Vec<f64> {
+pub fn tree_frog_call(_p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let pitch = rng.vary(1.0, 0.05);
     let notes = rng.int(6, 14);
-    tree_frog_bout(rng, pitch, notes, rate)
+    tree_frog_bout(pitch, notes, rate, rng)
 }
 
-pub fn tree_frog_chorus(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
+pub fn tree_frog_chorus(p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let mut out = vec![0.0; (p.length * rate) as usize];
     let frogs = rng.int(6, 12);
     for _ in 0..frogs {
@@ -242,7 +242,7 @@ pub fn tree_frog_chorus(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
         let mut at = rng.range(-2.0, 3.0);
         while at < p.length {
             let notes = rng.int(5, 25);
-            let bout = tree_frog_bout(rng, pitch, notes, rate);
+            let bout = tree_frog_bout(pitch, notes, rate, rng);
             let start = at.max(0.0);
             let skip = ((start - at) * rate) as usize;
             if skip < bout.len() {
@@ -258,7 +258,7 @@ pub fn tree_frog_chorus(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
 // ---------------------------------------------------------------- snakes
 
 /// Snake hiss: forced breath through the glottis, broad noise high up.
-pub fn snake_hiss(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
+pub fn snake_hiss(p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let duration = rng.vary(1.2 + 0.6 * p.size, 0.25);
     let amp = Curve(vec![
         (0.0, 0.0),
