@@ -9,7 +9,7 @@ use super::source::{Formant, Rough, VocalCall, click, render_hiss, render_vocal}
 
 /// A train of tymbal clicks at `pulse_hz` ringing a resonant abdomen whose
 /// centre follows `centre`. Amplitude follows `amp`.
-fn tymbal(
+pub(super) fn tymbal(
     rng: &mut Rng,
     duration: f64,
     pulse_hz: &Curve,

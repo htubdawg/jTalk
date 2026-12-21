@@ -8,7 +8,7 @@ use super::source::{Formant, Rough, VocalCall, render_hiss, render_vocal};
 const SOUND_SPEED: f64 = 343.0;
 
 /// Resonances of a uniform tube `length` metres long, closed at the folds.
-fn tube(length: f64, count: usize) -> Vec<f64> {
+pub(super) fn tube(length: f64, count: usize) -> Vec<f64> {
     (1..=count)
         .map(|i| (2 * i - 1) as f64 * SOUND_SPEED / (4.0 * length))
         .collect()
@@ -16,7 +16,7 @@ fn tube(length: f64, count: usize) -> Vec<f64> {
 
 /// Formants that move with mouth opening: each `base` frequency is scaled by
 /// `1 + shift · mouth(t)` (opening the mouth raises F1 most).
-fn mouth_formants(
+pub(super) fn mouth_formants(
     base: &[f64],
     mouth: &Curve,
     shifts: &[f64],
@@ -38,7 +38,7 @@ fn mouth_formants(
 
 /// A breakpoint curve that wobbles randomly around `base` at about `hz`
 /// points per second: irregular amplitude in growls and purrs.
-fn jagged(rng: &mut Rng, duration: f64, hz: f64, base: &Curve, depth: f64) -> Curve {
+pub(super) fn jagged(rng: &mut Rng, duration: f64, hz: f64, base: &Curve, depth: f64) -> Curve {
     let count = (duration * hz).ceil().max(2.0) as usize;
     let points = (0..=count)
         .map(|i| {
@@ -151,7 +151,7 @@ pub fn dog_bark_bout(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
     out
 }
 
-fn growl_call(
+pub(super) fn growl_call(
     rng: &mut Rng,
     duration: f64,
     f0_mean: f64,
@@ -286,7 +286,7 @@ pub fn dog_yelp_hurt(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
 
 /// Japanese wolf (extinct): gray wolf proxy. Howl F0 roughly 150–780 Hz with
 /// up to 12 harmonics.
-fn one_howl(rng: &mut Rng, mean: f64, duration: f64, rate: f64) -> Vec<f64> {
+pub(super) fn one_howl(rng: &mut Rng, mean: f64, duration: f64, rate: f64) -> Vec<f64> {
     let start = mean * rng.range(0.6, 0.8);
     let mut points = vec![(0.0, start), (rng.range(0.08, 0.18), mean)];
     // Most howls hold, drift, and sometimes break upward partway through.
@@ -633,7 +633,7 @@ pub fn cattle_bellow(rng: &mut Rng, p: &Params, rate: f64) -> Vec<f64> {
 
 // ---------------------------------------------------------------- boar
 
-fn one_grunt(rng: &mut Rng, size: f64, rate: f64) -> Vec<f64> {
+pub(super) fn one_grunt(rng: &mut Rng, size: f64, rate: f64) -> Vec<f64> {
     let duration = rng.vary(lerp(0.12, 0.25, size), 0.25);
     let mean = rng.vary(lerp(220.0, 110.0, size), 0.15);
     let f0 = Curve(vec![(0.0, mean * 1.1), (0.4, mean), (1.0, mean * 0.8)]);

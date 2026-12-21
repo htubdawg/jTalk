@@ -1,0 +1,584 @@
+//! The rest of jSword's birds. Tonal birds use the whistle source with
+//! fast pitch sweeps; harsh ones the vocal-fold source with rough voice.
+//! From published descriptions; none measured yet.
+
+use super::Params;
+use super::dsp::{Curve, Rng, lerp, mix_at};
+use super::kit::{env, overlay, rough, series, sing, voice, whistle, wing_beats, wood_drum};
+use super::source::render_whistle;
+
+/// A short whistled note sweeping through `sweep` (Hz at even times).
+fn note(rng: &mut Rng, duration: f64, sweep: &[f64], rate: f64) -> Vec<f64> {
+    let last = (sweep.len() - 1) as f64;
+    let jitter = rng.vary(1.0, 0.03);
+    let f0 = Curve(
+        sweep
+            .iter()
+            .enumerate()
+            .map(|(i, hz)| (i as f64 / last, hz * jitter))
+            .collect(),
+    );
+    whistle(rng, duration, f0, env(0.15, 0.85, 0.3), rate)
+}
+
+/// A harsh call: the vocal-fold source through a beak band.
+#[allow(clippy::too_many_arguments)]
+fn harsh_call(
+    rng: &mut Rng,
+    duration: f64,
+    f0: Curve,
+    band: f64,
+    harshness: f64,
+    tilt: f64,
+    amp: Curve,
+    rate: f64,
+) -> Vec<f64> {
+    let mut call = voice(
+        duration,
+        f0,
+        amp,
+        &[(band, band * 0.35, 1.0), (band * 1.6, band * 0.4, 0.4), (band * 0.6, band * 0.3, 0.3)],
+        tilt,
+        rough(0.02, 0.12, 0.3 * harshness, harshness, 0.6 * harshness),
+    );
+    call.noise_floor_hz = band * 0.4;
+    call.wander_cents = 30.0;
+    sing(&call, rng, rate)
+}
+
+// ---------------------------------------------------------------- raptors
+
+/// The black kite's "pii-hyororororo": a long high whistle, then a falling
+/// warbling trill.
+pub fn black_kite_call(rng: &mut Rng, _p: &Params, rate: f64) -> Vec<f64> {
+    let hz = rng.vary(2600.0, 0.05);
+    let lead = rng.vary(0.6, 0.15);
+    let trill = rng.vary(1.4, 0.2);
+    let warble_hz = rng.range(9.0, 12.0);
+    let duration = lead + trill;
+    let mut points = vec![(0.0, hz * 0.9), (0.05 * lead / duration, hz * 1.05), (lead / duration, hz * 0.92)];
+    let warbles = (trill * warble_hz) as usize;
+    for k in 0..warbles {
+        let t = (lead + (k as f64 + 0.5) / warble_hz) / duration;
+        let fall = 1.0 - 0.25 * (k as f64 / warbles as f64);
+        let swing = if k % 2 == 0 { 1.0 } else { 0.86 };
+        points.push((t.min(0.999), hz * 0.88 * fall * swing));
+    }
+    points.push((1.0, hz * 0.6));
+    let amp = Curve(vec![
+        (0.0, 0.0),
+        (0.04, 0.9),
+        (lead / duration * 0.9, 1.0),
+        (lead / duration + 0.05, 0.8),
+        (0.9, 0.45),
+        (1.0, 0.0),
+    ]);
+    render_whistle(duration, &Curve(points), &amp, &[0.12, 0.04], 0.08, rng, rate)
+}
+
+/// The golden eagle's thin yelping "kyek-kyek".
+pub fn golden_eagle_call(rng: &mut Rng, _p: &Params, rate: f64) -> Vec<f64> {
+    let count = rng.int(2, 6);
+    let hz = rng.vary(1700.0, 0.08);
+    series(
+        rng,
+        count,
+        rate,
+        |rng, _| {
+            let duration = rng.vary(0.14, 0.2);
+            harsh_call(
+                rng,
+                duration,
+                Curve(vec![(0.0, hz * 1.1), (0.3, hz * 1.15), (1.0, hz * 0.8)]),
+                2500.0,
+                0.15,
+                1.2,
+                env(0.1, 0.7, 0.3),
+                rate,
+            )
+        },
+        |rng, _| rng.range(0.15, 0.35),
+    )
+}
+
+// ---------------------------------------------------------------- water birds
+
+/// The black-tailed gull's catlike "myaa-o".
+pub fn gull_mew(rng: &mut Rng, _p: &Params, rate: f64) -> Vec<f64> {
+    let count = rng.int(1, 3);
+    series(
+        rng,
+        count,
+        rate,
+        |rng, _| {
+            let duration = rng.vary(0.55, 0.2);
+            let hz = rng.vary(780.0, 0.1);
+            harsh_call(
+                rng,
+                duration,
+                Curve(vec![(0.0, hz * 0.8), (0.3, hz * 1.12), (0.7, hz), (1.0, hz * 0.7)]),
+                rng.vary(1900.0, 0.1),
+                0.3,
+                0.9,
+                Curve(vec![(0.0, 0.0), (0.12, 0.8), (0.35, 1.0), (0.85, 0.6), (1.0, 0.0)]),
+                rate,
+            )
+        },
+        |rng, _| rng.range(0.25, 0.6),
+    )
+}
+
+/// The gull's colony alarm: rapid, harsh "kek-kek-kek".
+pub fn gull_alarm(rng: &mut Rng, _p: &Params, rate: f64) -> Vec<f64> {
+    let count = rng.int(4, 9);
+    let hz = rng.vary(950.0, 0.08);
+    series(
+        rng,
+        count,
+        rate,
+        |rng, _| {
+            harsh_call(
+                rng,
+                rng.vary(0.11, 0.2),
+                Curve(vec![(0.0, hz * 0.9), (0.3, hz * 1.05), (1.0, hz * 0.85)]),
+                2100.0,
+                0.5,
+                0.8,
+                env(0.08, 0.7, 0.3),
+                rate,
+            )
+        },
+        |rng, _| rng.vary(0.1, 0.2),
+    )
+}
+
+/// The grey heron's harsh flight croak, "fraank".
+pub fn heron_croak(rng: &mut Rng, _p: &Params, rate: f64) -> Vec<f64> {
+    let count = rng.int(1, 2);
+    series(
+        rng,
+        count,
+        rate,
+        |rng, _| {
+            let duration = rng.vary(0.45, 0.2);
+            let hz = rng.vary(230.0, 0.12);
+            harsh_call(
+                rng,
+                duration,
+                Curve(vec![(0.0, hz * 0.85), (0.2, hz * 1.1), (1.0, hz * 0.8)]),
+                rng.vary(1100.0, 0.1),
+                1.1,
+                0.5,
+                Curve(vec![(0.0, 0.0), (0.06, 1.0), (0.6, 0.8), (1.0, 0.0)]),
+                rate,
+            )
+        },
+        |rng, _| rng.range(0.5, 1.2),
+    )
+}
+
+/// One crane trumpet: loud, rich, rolling "koo-rroo".
+fn crane_note(rng: &mut Rng, hz: f64, duration: f64, rate: f64) -> Vec<f64> {
+    let mut call = voice(
+        duration,
+        Curve(vec![(0.0, hz * 0.85), (0.15, hz * 1.04), (0.8, hz), (1.0, hz * 0.85)]),
+        Curve(vec![(0.0, 0.0), (0.08, 1.0), (0.75, 0.85), (1.0, 0.0)]),
+        &[(hz * 1.6, 500.0, 1.0), (hz * 3.2, 700.0, 0.6), (hz * 5.0, 900.0, 0.3)],
+        0.9,
+        rough(0.01, 0.08, 0.25, 0.15, 0.15),
+    );
+    // The long trachea coiled in the breastbone gives the roll at the start.
+    call.harsh = Curve(vec![(0.0, 2.5), (0.3, 0.6), (1.0, 0.8)]);
+    call.direct = 0.2;
+    sing(&call, rng, rate)
+}
+
+/// The red-crowned crane's contact call.
+pub fn crane_call(rng: &mut Rng, _p: &Params, rate: f64) -> Vec<f64> {
+    let count = rng.int(1, 3);
+    let hz = rng.vary(900.0, 0.06);
+    series(rng, count, rate, |rng, _| crane_note(rng, hz * rng.vary(1.0, 0.03), rng.vary(0.45, 0.2), rate), |rng, _| rng.range(0.15, 0.4))
+}
+
+/// The pair's unison call: the male's long notes and the female's quicker,
+/// higher pairs, interleaved for several seconds.
+pub fn crane_unison(rng: &mut Rng, _p: &Params, rate: f64) -> Vec<f64> {
+    let male = rng.vary(780.0, 0.05);
+    let female = rng.vary(1100.0, 0.05);
+    let mut out = Vec::new();
+    let mut at = 0.0;
+    let length = rng.vary(5.0, 0.15);
+    while at < length {
+        let long = crane_note(rng, male * rng.vary(1.0, 0.02), rng.vary(0.55, 0.1), rate);
+        mix_at(&mut out, &long, at, 1.0, rate);
+        for k in 0..2 {
+            let short = crane_note(rng, female * rng.vary(1.0, 0.02), rng.vary(0.18, 0.15), rate);
+            mix_at(&mut out, &short, at + 0.25 + 0.22 * k as f64, 0.8, rate);
+        }
+        at += rng.vary(0.75, 0.08);
+    }
+    out
+}
+
+/// The mandarin drake's short, rising whistle "pyuui".
+pub fn mandarin_whistle(rng: &mut Rng, _p: &Params, rate: f64) -> Vec<f64> {
+    let count = rng.int(1, 3);
+    let hz = rng.vary(1500.0, 0.08);
+    series(
+        rng,
+        count,
+        rate,
+        |rng, _| {
+            let duration = rng.vary(0.3, 0.2);
+            let mut call = voice(
+                duration,
+                Curve(vec![(0.0, hz * 0.75), (0.7, hz * 1.25), (1.0, hz * 1.15)]),
+                env(0.2, 0.9, 0.2),
+                &[(2500.0, 900.0, 1.0)],
+                1.4,
+                rough(0.01, 0.06, 0.0, 0.1, 0.2),
+            );
+            call.direct = 0.5;
+            sing(&call, rng, rate)
+        },
+        |rng, _| rng.range(0.3, 0.7),
+    )
+}
+
+/// The mandarin duck's short "kuk" clucks.
+pub fn mandarin_cluck(rng: &mut Rng, _p: &Params, rate: f64) -> Vec<f64> {
+    let count = rng.int(2, 5);
+    let hz = rng.vary(600.0, 0.1);
+    series(
+        rng,
+        count,
+        rate,
+        |rng, _| harsh_call(rng, rng.vary(0.08, 0.2), Curve(vec![(0.0, hz), (1.0, hz * 0.8)]), 1300.0, 0.6, 0.8, env(0.1, 0.6, 0.4), rate),
+        |rng, _| rng.range(0.1, 0.3),
+    )
+}
+
+/// The cormorant's coarse guttural croak at colonies.
+pub fn cormorant_croak(rng: &mut Rng, _p: &Params, rate: f64) -> Vec<f64> {
+    let count = rng.int(1, 3);
+    series(
+        rng,
+        count,
+        rate,
+        |rng, _| {
+            let hz = rng.vary(120.0, 0.12);
+            harsh_call(
+                rng,
+                rng.vary(0.6, 0.25),
+                Curve(vec![(0.0, hz * 0.9), (0.3, hz * 1.1), (1.0, hz * 0.8)]),
+                rng.vary(800.0, 0.1),
+                1.2,
+                0.6,
+                Curve(vec![(0.0, 0.0), (0.1, 1.0), (0.7, 0.8), (1.0, 0.0)]),
+                rate,
+            )
+        },
+        |rng, _| rng.range(0.2, 0.6),
+    )
+}
+
+// ---------------------------------------------------------------- game birds
+
+/// The green pheasant's crow, "ken-ken", and the wing-drumming after it.
+pub fn green_pheasant_crow(rng: &mut Rng, _p: &Params, rate: f64) -> Vec<f64> {
+    let hz = rng.vary(1150.0, 0.08);
+    let crow = series(
+        rng,
+        2,
+        rate,
+        |rng, index| {
+            let duration = rng.vary(if index == 0 { 0.16 } else { 0.22 }, 0.15);
+            let pitch = if index == 0 { hz * 0.92 } else { hz };
+            harsh_call(
+                rng,
+                duration,
+                Curve(vec![(0.0, pitch * 0.85), (0.3, pitch * 1.08), (1.0, pitch * 0.8)]),
+                rng.vary(2200.0, 0.08),
+                0.7,
+                0.6,
+                env(0.06, 0.8, 0.35),
+                rate,
+            )
+        },
+        |rng, _| rng.range(0.03, 0.08),
+    );
+    let at = crow.len() as f64 / rate + rng.range(0.05, 0.15);
+    let drum_length = rng.vary(0.9, 0.15);
+    let drum = wing_beats(
+        rng,
+        drum_length,
+        &Curve(vec![(0.0, 14.0), (1.0, 20.0)]),
+        &Curve::flat(450.0),
+        500.0,
+        &env(0.1, 0.6, 0.4),
+        rate,
+    );
+    overlay(crow, &drum, at, 0.8, rate)
+}
+
+/// A flushed pheasant: the loud, whirring burst of wings, with a cackle.
+fn flush(rng: &mut Rng, beat: f64, centre: f64, cackle: Option<f64>, rate: f64) -> Vec<f64> {
+    let duration = rng.vary(1.6, 0.15);
+    let mut out = wing_beats(
+        rng,
+        duration,
+        &Curve(vec![(0.0, beat * 1.2), (0.4, beat), (1.0, beat * 0.8)]),
+        &Curve(vec![(0.0, centre * 1.2), (1.0, centre)]),
+        centre * 1.4,
+        &Curve(vec![(0.0, 0.0), (0.05, 1.0), (0.45, 0.8), (1.0, 0.0)]),
+        rate,
+    );
+    if let Some(hz) = cackle {
+        let count = rng.int(3, 6);
+        let cackles = series(
+            rng,
+            count,
+            rate,
+            |rng, _| harsh_call(rng, rng.vary(0.1, 0.2), Curve(vec![(0.0, hz), (1.0, hz * 0.85)]), 2000.0, 0.8, 0.7, env(0.08, 0.7, 0.3), rate),
+            |rng, _| rng.range(0.04, 0.1),
+        );
+        mix_at(&mut out, &cackles, 0.05, 0.6, rate);
+    }
+    out
+}
+
+pub fn green_pheasant_flush(rng: &mut Rng, _p: &Params, rate: f64) -> Vec<f64> {
+    let cackle = if rng.chance(0.6) { Some(rng.vary(1100.0, 0.1)) } else { None };
+    flush(rng, rng.vary(18.0, 0.1), 900.0, cackle, rate)
+}
+
+/// The copper pheasant's low, harsh "kuu-kuu" calls.
+pub fn copper_pheasant_call(rng: &mut Rng, _p: &Params, rate: f64) -> Vec<f64> {
+    let count = rng.int(2, 4);
+    let hz = rng.vary(480.0, 0.1);
+    series(
+        rng,
+        count,
+        rate,
+        |rng, _| harsh_call(rng, rng.vary(0.2, 0.2), Curve(vec![(0.0, hz), (0.4, hz * 1.05), (1.0, hz * 0.85)]), 1300.0, 0.6, 0.9, env(0.1, 0.7, 0.35), rate),
+        |rng, _| rng.range(0.12, 0.3),
+    )
+}
+
+/// The copper pheasant's flush: a dry wing rattle.
+pub fn copper_pheasant_flush(rng: &mut Rng, _p: &Params, rate: f64) -> Vec<f64> {
+    flush(rng, rng.vary(22.0, 0.1), 1300.0, None, rate)
+}
+
+/// The rock ptarmigan's rough territorial call: a dry, snoring rattle that
+/// slows to the end ("gaa-garrr").
+pub fn ptarmigan_call(rng: &mut Rng, _p: &Params, rate: f64) -> Vec<f64> {
+    let duration = rng.vary(1.4, 0.2);
+    let pulse = rng.vary(32.0, 0.1);
+    let mut call = voice(
+        duration,
+        Curve(vec![(0.0, pulse * 1.2), (0.3, pulse), (1.0, pulse * 0.6)]),
+        Curve(vec![(0.0, 0.0), (0.05, 1.0), (0.3, 0.8), (0.6, 0.9), (1.0, 0.0)]),
+        &[(900.0, 400.0, 1.0), (1800.0, 500.0, 0.5), (2800.0, 600.0, 0.2)],
+        0.15,
+        rough(0.12, 0.35, 0.0, 0.2, 0.5),
+    );
+    call.ceiling = 6000.0;
+    call.noise_floor_hz = 500.0;
+    sing(&call, rng, rate)
+}
+
+// ---------------------------------------------------------------- woodpecker
+
+/// The pygmy woodpecker's squeaky, nasal "giii".
+pub fn woodpecker_call(rng: &mut Rng, _p: &Params, rate: f64) -> Vec<f64> {
+    let count = rng.int(1, 3);
+    let hz = rng.vary(3400.0, 0.08);
+    series(
+        rng,
+        count,
+        rate,
+        |rng, _| harsh_call(rng, rng.vary(0.28, 0.2), Curve(vec![(0.0, hz * 0.9), (0.2, hz), (1.0, hz * 0.92)]), 4500.0, 0.25, 0.9, env(0.1, 0.85, 0.2), rate),
+        |rng, _| rng.range(0.15, 0.4),
+    )
+}
+
+/// The rattle: a quick run of sharp "kik" notes.
+pub fn woodpecker_rattle(rng: &mut Rng, _p: &Params, rate: f64) -> Vec<f64> {
+    let count = rng.int(6, 14);
+    let hz = rng.vary(4200.0, 0.06);
+    series(
+        rng,
+        count,
+        rate,
+        |rng, index| {
+            let pitch = hz * (1.0 - 0.012 * index as f64);
+            note(rng, rng.vary(0.035, 0.15), &[pitch * 1.1, pitch, pitch * 0.85], rate)
+        },
+        |rng, _| rng.vary(0.035, 0.12),
+    )
+}
+
+/// Drumming on a dead branch: a short, quick roll.
+pub fn woodpecker_drum(rng: &mut Rng, _p: &Params, rate: f64) -> Vec<f64> {
+    let hits = rng.int(10, 18);
+    let body = [
+        (rng.vary(650.0, 0.15), 0.02),
+        (rng.vary(1400.0, 0.15), 0.012),
+        (rng.vary(2600.0, 0.15), 0.008),
+        (rng.vary(4200.0, 0.15), 0.004),
+    ];
+    wood_drum(rng, hits, rng.vary(18.0, 0.1), rng.vary(14.0, 0.1), &body, rate)
+}
+
+// ---------------------------------------------------------------- small birds
+
+/// The white-eye's thin contact notes, "chii".
+pub fn white_eye_call(rng: &mut Rng, _p: &Params, rate: f64) -> Vec<f64> {
+    let count = rng.int(1, 4);
+    let hz = rng.vary(5200.0, 0.06);
+    series(
+        rng,
+        count,
+        rate,
+        |rng, _| note(rng, rng.vary(0.09, 0.2), &[hz * 0.9, hz * 1.08, hz], rate),
+        |rng, _| rng.range(0.1, 0.4),
+    )
+}
+
+/// The white-eye's song: a fast, jumbled warble of high notes.
+pub fn white_eye_song(rng: &mut Rng, _p: &Params, rate: f64) -> Vec<f64> {
+    let count = rng.int(14, 28);
+    let centre = rng.vary(5000.0, 0.05);
+    series(
+        rng,
+        count,
+        rate,
+        |rng, _| {
+            let a = centre * rng.range(0.7, 1.3);
+            let b = centre * rng.range(0.7, 1.3);
+            let c = centre * rng.range(0.7, 1.3);
+            note(rng, rng.range(0.035, 0.08), &[a, b, c], rate)
+        },
+        |rng, _| rng.range(0.0, 0.03),
+    )
+}
+
+/// One sparrow chirp, "chun": a buzzy note bending down and up.
+fn sparrow_chirp(rng: &mut Rng, hz: f64, rate: f64) -> Vec<f64> {
+    let duration = rng.vary(0.08, 0.2);
+    let mut call = voice(
+        duration,
+        Curve(vec![(0.0, hz * 1.15), (0.4, hz * 0.85), (1.0, hz * 1.05)]),
+        env(0.1, 0.7, 0.3),
+        &[(hz * 1.3, hz * 0.6, 1.0), (hz * 2.2, hz * 0.6, 0.4)],
+        1.0,
+        rough(0.02, 0.1, 0.0, 0.2, 0.2),
+    );
+    call.direct = 0.3;
+    call.noise_floor_hz = 2000.0;
+    sing(&call, rng, rate)
+}
+
+pub fn sparrow_chirp_call(rng: &mut Rng, _p: &Params, rate: f64) -> Vec<f64> {
+    let count = rng.int(1, 3);
+    let hz = rng.vary(3000.0, 0.08);
+    series(rng, count, rate, |rng, _| sparrow_chirp(rng, hz * rng.vary(1.0, 0.04), rate), |rng, _| rng.range(0.15, 0.45))
+}
+
+/// The sparrows' chatter: several birds chirping over one another.
+pub fn sparrow_chatter(rng: &mut Rng, _p: &Params, rate: f64) -> Vec<f64> {
+    let birds = rng.int(2, 4);
+    let mut out = Vec::new();
+    for _ in 0..birds {
+        let hz = rng.vary(3000.0, 0.1);
+        let count = rng.int(4, 9);
+        let level = rng.range(0.5, 1.0);
+        let chirps = series(rng, count, rate, |rng, _| sparrow_chirp(rng, hz * rng.vary(1.0, 0.05), rate), |rng, _| rng.range(0.05, 0.3));
+        let start = rng.range(0.0, 0.6);
+        mix_at(&mut out, &chirps, start, level, rate);
+    }
+    out
+}
+
+/// The swallow's twitter: varied quick notes, ending in a dry rattle.
+pub fn swallow_twitter(rng: &mut Rng, _p: &Params, rate: f64) -> Vec<f64> {
+    let count = rng.int(8, 16);
+    let centre = rng.vary(4000.0, 0.06);
+    let mut out = series(
+        rng,
+        count,
+        rate,
+        |rng, _| {
+            let a = centre * rng.range(0.6, 1.4);
+            let b = centre * rng.range(0.6, 1.4);
+            note(rng, rng.range(0.05, 0.12), &[a, b], rate)
+        },
+        |rng, _| rng.range(0.01, 0.06),
+    );
+    // The terminal rattle: about 50 pulses a second.
+    let at = out.len() as f64 / rate + 0.03;
+    let length = rng.vary(0.45, 0.15);
+    let pulse = rng.vary(50.0, 0.1);
+    let mut rattle = voice(
+        length,
+        Curve(vec![(0.0, pulse), (1.0, pulse * 0.9)]),
+        env(0.1, 0.8, 0.2),
+        &[(centre * 1.1, 1500.0, 1.0), (centre * 0.6, 900.0, 0.4)],
+        0.1,
+        rough(0.06, 0.25, 0.0, 0.1, 0.3),
+    );
+    rattle.ceiling = 9000.0;
+    let rattle = sing(&rattle, rng, rate);
+    mix_at(&mut out, &rattle, at, 0.8, rate);
+    out
+}
+
+/// The swallow's sharp alarm note, "vit".
+pub fn swallow_alarm(rng: &mut Rng, _p: &Params, rate: f64) -> Vec<f64> {
+    let count = rng.int(2, 5);
+    let hz = rng.vary(4000.0, 0.06);
+    series(rng, count, rate, |rng, _| note(rng, rng.vary(0.05, 0.15), &[hz * 0.7, hz * 1.2], rate), |rng, _| rng.range(0.1, 0.25))
+}
+
+/// The kingfisher's sharp, high whistle "chii", in flight.
+pub fn kingfisher_call(rng: &mut Rng, _p: &Params, rate: f64) -> Vec<f64> {
+    let count = rng.int(1, 3);
+    let hz = rng.vary(4300.0, 0.06);
+    series(
+        rng,
+        count,
+        rate,
+        |rng, _| note(rng, rng.vary(0.13, 0.2), &[hz * 1.08, hz * 1.02, hz * 0.85], rate),
+        |rng, _| rng.range(0.08, 0.25),
+    )
+}
+
+/// The common sandpiper's piping "tsee-wee-wee", falling.
+pub fn sandpiper_call(rng: &mut Rng, _p: &Params, rate: f64) -> Vec<f64> {
+    let count = rng.int(3, 6);
+    let hz = rng.vary(5200.0, 0.05);
+    series(
+        rng,
+        count,
+        rate,
+        |rng, index| {
+            let pitch = hz * (1.0 - 0.04 * index as f64);
+            note(rng, rng.vary(0.1, 0.15), &[pitch * 0.9, pitch * 1.05, pitch * 0.95], rate)
+        },
+        |rng, _| rng.vary(0.06, 0.2),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn kite_call_has_both_parts() {
+        let mut rng = Rng::new(1);
+        let p = Params { size: 0.5, arousal: 0.5, length: 1.0 };
+        let samples = black_kite_call(&mut rng, &p, 16_000.0);
+        assert!(samples.len() as f64 / 16_000.0 > lerp(1.0, 1.5, 0.5));
+    }
+}
