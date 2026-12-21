@@ -221,8 +221,9 @@ datasets from huggingface.co.
 
 ## Next steps, in order
 
-0. Have the owner hear the 141 new sounds (a page with two variants of each,
-   as for the first pass), and ask which are worst.
+0. The owner hears the 141 new sounds on the private page "jTalk wildlife: new
+   sounds" (two variants each, a Bad mark per sound, Copy bad list). Work on
+   the sounds they mark, worst first.
 
 The list below came before the listener's verdict. Ask which sound is worst before working on any of it.
 
