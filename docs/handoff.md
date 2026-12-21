@@ -1,15 +1,57 @@
 # Handoff: improving the jTalk dialogue voice
 
 Branch `claude-branch-one` (started from `gpt-branch-one`, 44334c4). Work only
-on this branch. Everything below is committed and pushed. Last updated after
-session 5 (nasal shelf, three-sample page).
+on this branch, **even when the session names another branch** (the user was
+angry when a session wrote to its own `claude/...` branch instead). Everything
+below is committed and pushed. Last updated 2026-12-21 (jSword integration plan,
+wildlife merged in).
 
 ## Start here
 
+0. Read "Session 2026-12-19/21: jSword" just below. The voice-tuning notes after
+   it are older and still hold.
 1. Read "Working with the user" and "Where things stand".
 2. A fresh container has none of the research files. Run the setup in
    "Fresh container setup" before measuring anything.
 3. The learned speech melody is now the default ("Session 5f"). The user called the copied melody "really good" and the learned one with the glide "alright": the gap between them is the lead (see the ideas at the end of "Session 5d").
+
+## Session 2026-12-19/21: jSword
+
+- **jSword** (`htubdawg/jSword`, private) is the owner's Bevy 0.20 Rust game.
+  Its `main` is an empty initial commit; the live work is on `claude-branch-three`
+  to `-six` (five, four, six and three agree on audio). Its `docs/VILLAGERS.md`
+  "Voices" and `docs/PLAN.md` already plan for jTalk to voice every NPC and
+  animal. Its audio today: `game/src/audio.rs` (Bevy audio, OGG); planned swap
+  to `bevy_seedling` in `docs/research/audio_plan.md`.
+- **The plan:** [jsword-integration-plan.md](jsword-integration-plan.md). jTalk
+  goes into jSword's workspace as a `jtalk/` member crate (git subtree), linked
+  as a library, rendered on Bevy's background threads. No server, no separate
+  process. **On hold: the user said to look into it more "after jSword catches
+  up."** When resumed, start at its Step 0 (feature-gate the CLI, server,
+  desktop app and MusicXML; `Voice::seed` in place of the fixed noise seed
+  `0x82a2_b175` in `synth.rs`; `warm()`; `Pronunciations::parse`; a game preset).
+- **Measured** (release, one core of this 4-core container, not the user's PC):
+  speech is ~115x real time (3 s line in 26 ms at 48 kHz); with the user's
+  settings (`--breath 0.73 --jitter 0 --oversample`) ~55x (7 s line in ~130 ms).
+  First use loads the dictionary in 146 ms. Animal sounds are far slower: most
+  calls 5-100 ms, cat purr and wolf chorus 0.6-0.8 s, loops up to 3.6 s (tree
+  frog), every sound once ~7 s. So speech renders on demand; animals ahead of
+  time (when a kind streams in; loops at map load), with the exported OGGs as a
+  fallback. Bench: a scratch crate depending on this repo by path, timing
+  `plan_speech` + `render` and `wildlife::render_call` over `SOUNDS`.
+- **Streaming instead of whole clips: decided against** (user agreed). Whole
+  clips on a background thread start within ~0.1 s; streaming would re-render
+  repeated sounds, risk crackles on the audio thread, and break peak
+  normalisation, oversampling and loop crossfades. If latency ever matters:
+  render long lines a sentence at a time, and speed up the slow animal sounds.
+- **Wildlife** from `claude-branch-two` is merged here (fast-forward to 5aa9784):
+  `src/wildlife/`, `jtalk call`, `assets/wildlife/` OGGs + manifest,
+  `tools/wildlife/`. Its state: [wildlife-status.md](wildlife-status.md).
+- **Stray branch:** `claude/serene-wozniak-q52sh9` on GitHub holds nothing
+  needed. The user asked for it deleted, but the container's proxy refuses
+  branch deletes (403); the user deletes it on GitHub.
+- **The user's style this session:** blunt; wants plain, direct answers. Don't
+  defer small fixes to "later": do them.
 
 ## Working with the user
 
