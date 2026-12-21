@@ -948,15 +948,6 @@ pub static SOUNDS: &[Sound] = &[
         wild_birds::green_pheasant_crow
     ),
     sound!(
-        "green_pheasant",
-        "takeoff",
-        "flush",
-        0.5,
-        1.0,
-        UNMEASURED,
-        wild_birds::green_pheasant_flush
-    ),
-    sound!(
         "copper_pheasant",
         "call",
         "call",
@@ -964,15 +955,6 @@ pub static SOUNDS: &[Sound] = &[
         0.5,
         UNMEASURED,
         wild_birds::copper_pheasant_call
-    ),
-    sound!(
-        "copper_pheasant",
-        "takeoff",
-        "flush",
-        0.5,
-        1.0,
-        UNMEASURED,
-        wild_birds::copper_pheasant_flush
     ),
     sound!(
         "rock_ptarmigan",
@@ -1135,33 +1117,6 @@ pub static SOUNDS: &[Sound] = &[
         0.5,
         UNMEASURED,
         wild_small::grasshopper_call
-    ),
-    sound!(
-        "rhinoceros_beetle",
-        "fly",
-        "buzz",
-        0.5,
-        0.5,
-        UNMEASURED,
-        wild_small::rhinoceros_beetle_fly
-    ),
-    sound!(
-        "stag_beetle",
-        "fly",
-        "buzz",
-        0.5,
-        0.5,
-        UNMEASURED,
-        wild_small::stag_beetle_fly
-    ),
-    sound!(
-        "dragonfly",
-        "fly",
-        "rustle",
-        0.5,
-        0.5,
-        UNMEASURED,
-        wild_small::dragonfly_fly
     ),
     sound!(
         "brown_frog",
@@ -1441,15 +1396,6 @@ pub static SOUNDS: &[Sound] = &[
         wild_birds::ptarmigan_hurt
     ),
     sound!(
-        "rock_ptarmigan",
-        "takeoff",
-        "flush",
-        0.5,
-        1.0,
-        UNMEASURED,
-        wild_birds::ptarmigan_flush
-    ),
-    sound!(
         "rock_pigeon",
         "hurt",
         "squawk",
@@ -1457,15 +1403,6 @@ pub static SOUNDS: &[Sound] = &[
         1.0,
         UNMEASURED,
         wild_birds::pigeon_hurt
-    ),
-    sound!(
-        "rock_pigeon",
-        "takeoff",
-        "clap",
-        0.5,
-        1.0,
-        UNMEASURED,
-        wild_birds::pigeon_takeoff
     ),
     sound!(
         "tree_sparrow",
@@ -1567,15 +1504,6 @@ pub static SOUNDS: &[Sound] = &[
         wild_small::stag_beetle_squeak
     ),
     sound!(
-        "grasshopper",
-        "run",
-        "flight",
-        0.5,
-        0.5,
-        UNMEASURED,
-        wild_small::grasshopper_flight
-    ),
-    sound!(
         "spiny_lobster",
         "hurt",
         "rasp",
@@ -1637,15 +1565,6 @@ pub static SOUNDS: &[Sound] = &[
         1.0,
         UNMEASURED,
         wild_small::turtle_hurt
-    ),
-    sound!(
-        "dragonfly",
-        "hurt",
-        "buzz",
-        0.5,
-        1.0,
-        UNMEASURED,
-        wild_small::dragonfly_hurt
     ),
     sound!(
         "rhinoceros_beetle",
@@ -1736,7 +1655,6 @@ static JSWORD_KINDS: &[(&str, &str)] = &[
     ("grasshopper", "Grasshopper"),
     ("rhinoceros_beetle", "Rhinoceros beetle"),
     ("stag_beetle", "Stag beetle"),
-    ("dragonfly", "Dragonfly"),
     ("koi", "Koi"),
     ("spiny_lobster", "Spiny lobster"),
 ];

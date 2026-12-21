@@ -5,7 +5,7 @@
 use super::Params;
 use super::dsp::{Curve, Rng, Svf, mix_at};
 use super::insects::tymbal;
-use super::kit::{env, flight_buzz, rough, series, sing, voice, wing_beats};
+use super::kit::{env, rough, series, sing, voice, wing_beats};
 
 /// A seamless-ready chorus: `singers` animals at different distances, each
 /// singing `song` with rests between, the far ones duller.
@@ -319,32 +319,6 @@ pub fn grasshopper_call(_p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
     )
 }
 
-pub fn rhinoceros_beetle_fly(_p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
-    let duration = rng.vary(3.0, 0.2);
-    flight_buzz(duration, rng.vary(44.0, 0.08), 420.0, rate, rng)
-}
-
-pub fn stag_beetle_fly(_p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
-    let duration = rng.vary(3.0, 0.2);
-    flight_buzz(duration, rng.vary(56.0, 0.08), 520.0, rate, rng)
-}
-
-/// A dragonfly passing: the dry rustle of four wings, about 35 beats a
-/// second, swelling as it comes close.
-pub fn dragonfly_fly(_p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
-    let duration = rng.vary(1.6, 0.2);
-    let top = rng.range(0.3, 0.6);
-    wing_beats(
-        duration,
-        &Curve::flat(rng.vary(35.0, 0.1)),
-        &Curve::flat(rng.vary(2600.0, 0.1)),
-        3500.0,
-        &Curve(vec![(0.0, 0.0), (top, 1.0), (1.0, 0.0)]),
-        rate,
-        rng,
-    )
-}
-
 // ---------------------------------------------------------------- frogs and toad
 
 /// One brown frog note: a soft, quick pulse train ("kyo").
@@ -621,22 +595,6 @@ pub fn stag_beetle_squeak(_p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
     beetle_rasp(centre, rate, rng)
 }
 
-/// A grasshopper's short flight: the dry "kichi-kichi" crackle of its
-/// wings (shōryō-batta males crackle in flight).
-pub fn grasshopper_flight(_p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
-    let duration = rng.vary(0.9, 0.2);
-    let beat = rng.vary(24.0, 0.1);
-    wing_beats(
-        duration,
-        &Curve::flat(beat),
-        &Curve::flat(rng.vary(5500.0, 0.1)),
-        6000.0,
-        &Curve(vec![(0.0, 0.0), (0.08, 1.0), (0.8, 0.8), (1.0, 0.0)]),
-        rate,
-        rng,
-    )
-}
-
 /// A spiny lobster seized: the rasping "giii" of its antennae (stick-slip).
 pub fn spiny_lobster_rasp(_p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let count = rng.int(2, 5);
@@ -682,24 +640,3 @@ pub fn turtle_hurt(p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
     super::kit::breath_noise(duration, &amp, &centre, top, top * 2.5, rate, rng)
 }
 
-/// A dragonfly held or struck: a frantic, dry buzz of its wings.
-pub fn dragonfly_hurt(_p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
-    let duration = rng.vary(0.6, 0.25);
-    let beat = rng.vary(45.0, 0.1);
-    let centre = rng.vary(2800.0, 0.1);
-    wing_beats(
-        duration,
-        &Curve::flat(beat),
-        &Curve::flat(centre),
-        3500.0,
-        &Curve(vec![
-            (0.0, 0.0),
-            (0.05, 1.0),
-            (0.5, 0.6),
-            (0.7, 1.0),
-            (1.0, 0.0),
-        ]),
-        rate,
-        rng,
-    )
-}

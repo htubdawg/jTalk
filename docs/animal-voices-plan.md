@@ -1,6 +1,6 @@
 # Realistic wildlife calls for jSword: complete plan
 
-Status: every jSword animal that makes a sound is covered (184 sounds; the first 43 approved by ear, the rest not yet heard); see [wildlife-status.md](wildlife-status.md). Nothing has passed the blind test yet.
+Status: every jSword animal that makes a sound is covered (175 sounds; the first 43 approved by ear, the rest not yet heard); see [wildlife-status.md](wildlife-status.md). Nothing has passed the blind test yet.
 
 The species and sounds come from the jSword repository (branch
 `claude-branch-five`, 2026-12-18): `docs/ANIMALS.md`, which lists every
@@ -25,13 +25,15 @@ where the animal is: panning, volume over distance, muffling behind walls,
 and reverb traced from the level. jTalk adds none of that.
 
 **In scope:** vocal calls, and the noises an animal makes itself: cicada and
-cricket song, frog choruses, hisses, a woodpecker's drumming, a pheasant's
-wing-whirr on the flush, beetles' flight buzz.
+cricket song, frog choruses, hisses, a woodpecker's drumming, and other body
+parts whose main job is making noise (a rattlesnake's rattle).
 
 **Out of scope:**
 - Silent kinds: fish, crabs, snails, spiders, butterflies, fireflies.
 - Bat echolocation. It is ultrasonic.
-- Movement foley: footsteps, hoof stamps, splashes, ordinary wing flaps.
+- Movement foley: footsteps, hoof stamps, splashes, and all wing noise
+  (flushes, takeoff claps, flight buzzes, wing-drumming). Owner: "wing
+  flutter effects are not the job of jTalk, we do voices."
 - Cartoon or creature voices, and talking animals.
 
 ## 2. The sound list from jSword

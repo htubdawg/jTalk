@@ -48,9 +48,15 @@ wildlife merged in).
   `src/wildlife/`, `jtalk call`, `assets/wildlife/` OGGs + manifest,
   `tools/wildlife/`. Its state: [wildlife-status.md](wildlife-status.md).
 - **Wildlife second pass (2026-12-21):** the owner asked for every jSword
-  animal (and was angry that only some were done). Now 184 sounds cover all
-  60 sounding kinds of jSword's `catalog.json`; the 24 silent kinds are listed
-  with reasons. The 141 new sounds are not yet heard by the owner.
+  animal (and was angry that only some were done). Now 175 sounds cover all
+  59 sounding kinds of jSword's `catalog.json`; the 25 silent kinds are listed
+  with reasons. The 132 new sounds are not yet heard by the owner.
+- **Wildlife scope rule (owner, 2026-12-21):** "wing flutter effects are not
+  the job of jTalk, we do voices." Wings are for locomotion, so no wing
+  sounds. Exceptions they would consider: parts mainly meant to make noise,
+  like a rattlesnake's rattle (so cicada tymbals, stridulation, woodpecker
+  drumming stay). The flushes, takeoff claps, flight buzzes and the pheasant's
+  wing-drum were removed. The badger huff was also reworked for clicks.
 - **Stray branch:** `claude/serene-wozniak-q52sh9` on GitHub holds nothing
   needed. The user asked for it deleted, but the container's proxy refuses
   branch deletes (403); the user deletes it on GitHub.

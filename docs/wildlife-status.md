@@ -13,11 +13,11 @@ its animation clips. Every kind was checked against its `call`, `threat` and
 `hurt` clips, ANIMALS.md's notes and the sound lines of
 `docs/research/animals_research.md`.
 
-**Now 184 sounds for the 60 jSword kinds that make a sound** (68 jTalk kinds:
+**Now 175 sounds for the 59 jSword kinds that make a sound** (67 jTalk kinds:
 jTalk splits the crow into two species, the cicada into six and keeps the
 piglet apart). `wildlife::jsword_kind` and the manifest's `jsword_kind` field
 give the jSword name for each. The 43 first-pass sounds are unchanged, sample
-for sample (checked against the old build). The 141 new ones are from
+for sample (checked against the old build). The 132 new ones are from
 published descriptions and **have not been heard by the owner yet**.
 
 New sounds include, beyond the missing animals: a hurt sound for every kind
@@ -25,9 +25,8 @@ with a `hurt` clip that has a real distress call (birds' squawks, frog
 screams, the toad's release call, snake and turtle hisses, beetles'
 stridulation, the spiny lobster's antenna rasp); the young listed in ANIMALS.md
 "Sizes and young" (`young_*` sounds: fawn, kid, cub, kit, pup, infant, puppy,
-kitten, calf, foal; the piglet was already there); the pigeon's wing clap,
-pheasant and ptarmigan flushes, the woodpecker's drumming (`graze`), the koi's
-gulp, the bats' audible squeaks, the sika's hoof stamp with its alarm.
+kitten, calf, foal; the piglet was already there); the woodpecker's drumming
+(`graze`), the koi's gulp, the bats' audible squeaks, the sika's hoof stamp with its alarm.
 
 ### Every kind with sounds
 
@@ -69,27 +68,26 @@ gulp, the bats' audible squeaks, the sika's hoof stamp with its alarm.
 | Koi | `koi` | gulp gulp |
 | Cicada | `abura_zemi`, `cicada`, `higurashi`, `kuma_zemi`, `minmin_zemi`, `niinii_zemi`, `tsukutsuku_boshi` | abura_zemi: ambience chorus, call song; cicada: hurt squawk; higurashi: ambience chorus, call song; kuma_zemi: ambience chorus, call song; minmin_zemi: ambience chorus, call song; niinii_zemi: ambience chorus, call song; tsukutsuku_boshi: ambience chorus, call song |
 | Cricket | `cricket` | ambience chorus, call chirp |
-| Dragonfly | `dragonfly` | fly rustle, hurt buzz |
-| Grasshopper | `grasshopper` | call rasp, run flight |
-| Rhinoceros beetle | `rhinoceros_beetle` | fly buzz, hurt struggle, threat squeak |
+| Grasshopper | `grasshopper` | call rasp |
+| Rhinoceros beetle | `rhinoceros_beetle` | hurt struggle, threat squeak |
 | Spiny lobster | `spiny_lobster` | hurt rasp |
-| Stag beetle | `stag_beetle` | fly buzz, hurt struggle, threat squeak |
+| Stag beetle | `stag_beetle` | hurt struggle, threat squeak |
 | Barn swallow | `barn_swallow` | call alarm, call twitter |
 | Black kite | `black_kite` | call whistle, hurt squawk |
 | Black-tailed gull | `black_tailed_gull` | call mew, threat alarm |
 | Common kingfisher | `common_kingfisher` | call whistle |
 | Common sandpiper | `common_sandpiper` | call piping |
-| Copper pheasant | `copper_pheasant` | call call, hurt squawk, takeoff flush |
+| Copper pheasant | `copper_pheasant` | call call, hurt squawk |
 | Cormorant | `cormorant` | call croak |
 | Crow | `carrion_crow`, `large_billed_crow` | carrion_crow: call caw, hurt squawk, threat alarm; large_billed_crow: call caw, hurt squawk, threat alarm |
 | Golden eagle | `golden_eagle` | call yelp, hurt squawk |
-| Green pheasant | `green_pheasant` | call crow, hurt squawk, takeoff flush |
+| Green pheasant | `green_pheasant` | call crow, hurt squawk |
 | Grey heron | `grey_heron` | call croak, hurt squawk |
 | Japanese white-eye | `japanese_white_eye` | call contact, call song, hurt squawk |
 | Mandarin duck | `mandarin_duck` | call cluck, call whistle |
 | Red-crowned crane | `red_crowned_crane` | call trumpet, call unison, hurt squawk |
-| Rock pigeon | `rock_pigeon` | call coo, hurt squawk, takeoff clap |
-| Rock ptarmigan | `rock_ptarmigan` | call rattle, hurt squawk, takeoff flush |
+| Rock pigeon | `rock_pigeon` | call coo, hurt squawk |
+| Rock ptarmigan | `rock_ptarmigan` | call rattle, hurt squawk |
 | Tree sparrow | `tree_sparrow` | call chatter, call chirp, hurt squawk |
 | Ural owl | `ural_owl` | call bark, call hoot, hurt squawk |
 | Woodpecker | `woodpecker` | call call, call rattle, graze drum |
@@ -99,12 +97,23 @@ gulp, the bats' audible squeaks, the sika's hoof stamp with its alarm.
 Grass lizard, clawed salamander, fire-bellied newt, Japanese giant salamander,
 the fish (catfish, common carp, eel, grey mullet, mudskipper, sardine, sea bass,
 sweetfish), centipede, the crabs (fiddler, freshwater, hermit, horseshoe,
-mitten, shore), octopus, snail, spider, swallowtail butterfly and firefly. The
+mitten, shore), octopus, snail, spider, swallowtail butterfly, firefly and
+dragonfly. The
 real animals make no sound a person would hear (the jSword research lists none;
 the giant salamander's and mudskipper's sounds are unverified or underwater).
 Their noises are movement foley (splashes, scuttling), which the plan leaves to
 jSword. Clips still without a sound on kinds that have others: cricket,
 grasshopper and koi `hurt` (silent animals), and movement clips generally.
+
+**Owner's rule: jTalk makes voices, not wing noise.** Wings are for moving,
+so their noise is movement foley for jSword: no flushes, takeoff claps,
+flight buzzes or wing-drumming (the pheasant's crow is the call alone; the
+dragonfly, whose only sounds were its wings, is now silent). Kept: body parts
+whose main job is making sound, as a rattlesnake's rattle would be: cicada
+tymbals, cricket and grasshopper stridulation, beetles' defensive squeak, the
+spiny lobster's rasp, the woodpecker's drumming. Removed 2026-12-21: green,
+copper pheasant and ptarmigan `takeoff` flush, pigeon `takeoff` clap, beetles'
+and dragonfly's `fly`, grasshopper `run` flight, dragonfly `hurt` buzz.
 
 ### Classifier screen of the new sounds
 
@@ -113,14 +122,14 @@ heard as "Fart" (voice too low, the crow lesson again; raised); turtle and
 breath sounds as "Explosion" (rumble below the band; breath noise now
 band-limited both ways, `kit::breath_noise`); abura-zemi as "Steam whistle"
 (now a crackling sizzle). Still flagged and left for the ear: the pheasant and
-ptarmigan flushes ("Machine gun", whatever the stroke shape: a wing whirr may
-simply read that way), the beetle flight buzz ("Static"), the hisses ("Static",
+ptarmigan flushes ("Machine gun"; since removed), the beetle flight buzz
+("Static"; since removed), the hisses ("Static",
 as in the first pass), and many short squawks ("Scratch").
 
 ### Code
 
-`kit.rs` (envelopes, series, wing strokes, flight buzz, wood drum, breath
-noise), `wild_mammals.rs`, `wild_birds.rs`, `wild_small.rs`. Helper and
+`kit.rs` (envelopes, series, pulsed noise (`wing_beats`, now used only for
+stridulation and the horse's snort), wood drum, breath noise), `wild_mammals.rs`, `wild_birds.rs`, `wild_small.rs`. Helper and
 renderer functions now take `rng` last (`fn(&Params, f64, &mut Rng)`), so a
 call can draw random arguments before passing the generator. Tests: every
 sound renders, names its jSword kind, and each (kind, sound) is unique.

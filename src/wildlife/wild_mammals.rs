@@ -623,11 +623,12 @@ pub fn badger_huff(_p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
         count,
         rate,
         |rng, _| {
+            // A slow onset (about 50 ms): a fast one clicks.
             breath(
-                rng.vary(0.18, 0.2),
+                rng.vary(0.2, 0.2),
                 rng.vary(900.0, 0.15),
                 1000.0,
-                0.05,
+                0.25,
                 rate,
                 rng,
             )
@@ -635,9 +636,20 @@ pub fn badger_huff(_p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
         |rng, _| rng.range(0.06, 0.2),
         rng,
     );
+    // Under the huffs, a smooth low murmur. A rough growl here (jagged
+    // loudness, subharmonics) pulses at 70-150 Hz and is heard as clicks.
     let length = huffs.len() as f64 / rate;
-    let growl = growl_call(length, rng.vary(150.0, 0.1), 0.1, 0.2, rate, rng);
-    overlay(huffs, &growl, 0.0, 0.35, rate)
+    let f0 = rng.vary(150.0, 0.1);
+    let murmur = voice(
+        length,
+        Curve(vec![(0.0, f0 * 0.9), (0.3, f0), (1.0, f0 * 0.85)]),
+        Curve(vec![(0.0, 0.0), (0.15, 1.0), (0.85, 0.8), (1.0, 0.0)]),
+        &[(400.0, 200.0, 1.0), (1100.0, 300.0, 0.3)],
+        1.8,
+        rough(0.02, 0.1, 0.0, 0.0, 0.3),
+    );
+    let murmur = sing(&murmur, rng, rate);
+    overlay(huffs, &murmur, 0.0, 0.25, rate)
 }
 
 pub fn badger_hurt(_p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {

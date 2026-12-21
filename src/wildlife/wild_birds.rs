@@ -4,8 +4,8 @@
 
 use super::Params;
 use super::dsp::{Curve, Rng, mix_at};
-use super::kit::{env, overlay, rough, series, sing, voice, whistle, wing_beats, wood_drum};
-use super::source::{render_hiss, render_whistle};
+use super::kit::{env, rough, series, sing, voice, whistle, wood_drum};
+use super::source::render_whistle;
 
 /// A short whistled note sweeping through `sweep` (Hz at even times).
 fn note(duration: f64, sweep: &[f64], rate: f64, rng: &mut Rng) -> Vec<f64> {
@@ -342,10 +342,11 @@ pub fn cormorant_croak(_p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
 
 // ---------------------------------------------------------------- game birds
 
-/// The green pheasant's crow, "ken-ken", and the wing-drumming after it.
+/// The green pheasant's crow, "ken-ken". (The wing-drumming that follows
+/// it is not a voice, so it is left to the game.)
 pub fn green_pheasant_crow(_p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
     let hz = rng.vary(1150.0, 0.08);
-    let crow = series(
+    series(
         2,
         rate,
         |rng, index| {
@@ -368,85 +369,7 @@ pub fn green_pheasant_crow(_p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
         },
         |rng, _| rng.range(0.03, 0.08),
         rng,
-    );
-    let at = crow.len() as f64 / rate + rng.range(0.05, 0.15);
-    let drum_length = rng.vary(0.9, 0.15);
-    let drum = wing_beats(
-        drum_length,
-        &Curve(vec![(0.0, 14.0), (1.0, 20.0)]),
-        &Curve::flat(450.0),
-        500.0,
-        &env(0.1, 0.6, 0.4),
-        rate,
-        rng,
-    );
-    overlay(crow, &drum, at, 0.8, rate)
-}
-
-/// A flushed pheasant: the loud, whirring burst of wings, with a cackle.
-fn flush(beat: f64, centre: f64, cackle: Option<f64>, rate: f64, rng: &mut Rng) -> Vec<f64> {
-    let duration = rng.vary(1.6, 0.15);
-    let mut out = super::kit::wing_strokes(
-        duration,
-        &Curve(vec![(0.0, beat * 1.2), (0.4, beat), (1.0, beat * 0.8)]),
-        &Curve(vec![(0.0, centre * 1.2), (1.0, centre)]),
-        centre * 1.4,
-        &Curve(vec![(0.0, 0.0), (0.05, 1.0), (0.45, 0.8), (1.0, 0.0)]),
-        0.5,
-        0.05,
-        rate,
-        rng,
-    );
-    let other = super::kit::wing_strokes(
-        duration,
-        &Curve(vec![
-            (0.0, beat * 1.1),
-            (0.5, beat * 0.93),
-            (1.0, beat * 0.75),
-        ]),
-        &Curve(vec![(0.0, centre), (1.0, centre * 0.85)]),
-        centre * 1.4,
-        &Curve(vec![(0.0, 0.0), (0.07, 0.9), (0.5, 0.7), (1.0, 0.0)]),
-        0.5,
-        0.05,
-        rate,
-        rng,
-    );
-    for (a, b) in out.iter_mut().zip(other) {
-        *a += b;
-    }
-    if let Some(hz) = cackle {
-        let count = rng.int(3, 6);
-        let cackles = series(
-            count,
-            rate,
-            |rng, _| {
-                harsh_call(
-                    rng.vary(0.1, 0.2),
-                    Curve(vec![(0.0, hz), (1.0, hz * 0.85)]),
-                    2000.0,
-                    0.8,
-                    0.7,
-                    env(0.08, 0.7, 0.3),
-                    rate,
-                    rng,
-                )
-            },
-            |rng, _| rng.range(0.04, 0.1),
-            rng,
-        );
-        mix_at(&mut out, &cackles, 0.05, 0.6, rate);
-    }
-    out
-}
-
-pub fn green_pheasant_flush(_p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
-    let cackle = if rng.chance(0.6) {
-        Some(rng.vary(1100.0, 0.1))
-    } else {
-        None
-    };
-    flush(rng.vary(18.0, 0.1), 900.0, cackle, rate, rng)
+    )
 }
 
 /// The copper pheasant's low, harsh "kuu-kuu" calls.
@@ -471,11 +394,6 @@ pub fn copper_pheasant_call(_p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
         |rng, _| rng.range(0.12, 0.3),
         rng,
     )
-}
-
-/// The copper pheasant's flush: a dry wing rattle.
-pub fn copper_pheasant_flush(_p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
-    flush(rng.vary(22.0, 0.1), 1300.0, None, rate, rng)
 }
 
 /// The rock ptarmigan's rough territorial call: a dry, snoring rattle that
@@ -741,7 +659,7 @@ pub fn sandpiper_call(_p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
     )
 }
 
-// ---------------------------------------------------------------- hurt and takeoff
+// ---------------------------------------------------------------- hurt
 
 /// A caught or struck bird's distress call: two to four harsh, loud,
 /// ragged squawks. `hz` is the voice pitch, `band` the beak resonance.
@@ -792,49 +710,6 @@ distress_call!(ptarmigan_hurt, 500.0, 1200.0, 0.2, 1.0);
 distress_call!(pigeon_hurt, 650.0, 1400.0, 0.18, 0.6);
 distress_call!(sparrow_hurt, 3200.0, 4200.0, 0.1, 0.5);
 distress_call!(white_eye_hurt, 4500.0, 5500.0, 0.08, 0.4);
-
-/// A rock pigeon taking off: loud wing claps, then the whistling flutter of
-/// its wings as it climbs away.
-pub fn pigeon_takeoff(_p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
-    let claps = rng.int(2, 5);
-    let mut out = series(
-        claps,
-        rate,
-        |rng, _| {
-            let duration = rng.vary(0.03, 0.2);
-            render_hiss(
-                duration,
-                &Curve(vec![(0.0, 0.0), (0.08, 1.0), (0.4, 0.3), (1.0, 0.0)]),
-                &Curve::flat(rng.vary(1400.0, 0.2)),
-                2500.0,
-                0.2,
-                rng,
-                rate,
-            )
-        },
-        |rng, _| rng.vary(0.09, 0.15),
-        rng,
-    );
-    let at = out.len() as f64 / rate;
-    let length = rng.vary(1.3, 0.15);
-    let flutter = wing_beats(
-        length,
-        &Curve(vec![(0.0, 9.0), (1.0, 7.0)]),
-        &Curve::flat(2400.0),
-        2000.0,
-        &Curve(vec![(0.0, 0.6), (0.3, 0.5), (1.0, 0.0)]),
-        rate,
-        rng,
-    );
-    mix_at(&mut out, &flutter, at, 0.5, rate);
-    out
-}
-
-/// A flushed ptarmigan: a whirr of wings with a croaking call.
-pub fn ptarmigan_flush(_p: &Params, rate: f64, rng: &mut Rng) -> Vec<f64> {
-    let beat = rng.vary(17.0, 0.1);
-    flush(beat, 1000.0, Some(rng.vary(520.0, 0.1)), rate, rng)
-}
 
 #[cfg(test)]
 mod tests {

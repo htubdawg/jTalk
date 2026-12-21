@@ -141,32 +141,6 @@ pub fn wing_strokes(
     out
 }
 
-/// An insect's flight buzz: the wing-beat fundamental with rich harmonics,
-/// waxing and waning as it turns.
-pub fn flight_buzz(duration: f64, wingbeat: f64, body: f64, rate: f64, rng: &mut Rng) -> Vec<f64> {
-    let mut wander = Wander::new(rng, 1.5, 100.0);
-    let points: Vec<(f64, f64)> = (0..=12)
-        .map(|i| (i as f64 / 12.0, wingbeat * (1.0 + 0.06 * wander.next())))
-        .collect();
-    let mut swell = Wander::new(rng, 1.2, 100.0);
-    let mut amp_points: Vec<(f64, f64)> = (0..=12)
-        .map(|i| (i as f64 / 12.0, (0.75 + 0.35 * swell.next()).max(0.2)))
-        .collect();
-    amp_points[0].1 = 0.0;
-    let last = amp_points.len() - 1;
-    amp_points[last].1 = 0.0;
-    amp_points[1].1 *= 0.6;
-    let mut call = VocalCall::new(duration, Curve(points), Curve(amp_points));
-    call.formants = fixed(&[(body, body * 0.9, 1.0), (body * 2.6, body * 2.0, 0.4)]);
-    call.direct = 0.9;
-    call.tilt = 1.5;
-    call.ceiling = 3000.0;
-    call.rough = rough(0.01, 0.05, 0.0, 0.0, 0.04);
-    call.noise_floor_hz = 150.0;
-    call.wander_cents = 30.0;
-    render_vocal(&call, rng, rate)
-}
-
 /// Drumming on wood: `hits` strikes, `start_hz` a second slowing to
 /// `end_hz`, each ringing the branch's resonances `(hz, decay seconds)`.
 pub fn wood_drum(
