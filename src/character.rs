@@ -161,13 +161,14 @@ impl Character {
         let v = &mut self.voice;
         match mood {
             Mood::Afraid => {
-                v.speech_hz *= 1.2;
-                v.vibrato_cents = v.vibrato_cents.max(15.0) + 30.0;
-                v.vibrato_hz = 8.0;
-                v.breath += 0.2;
-                v.melody *= 1.25;
-                v.unsteady = 0.85;
-                self.speed *= 1.22;
+                v.speech_hz *= 1.25;
+                v.vibrato_cents = v.vibrato_cents.max(10.0) + 30.0;
+                v.vibrato_hz = 7.0;
+                v.breath += 0.15;
+                v.melody *= 1.3;
+                v.emphasis = 0.3;
+                v.unsteady = 0.3;
+                self.speed *= 1.12;
             }
             Mood::Angry => {
                 v.speech_hz *= 1.08;

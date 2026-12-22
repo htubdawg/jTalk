@@ -50,7 +50,15 @@ wildlife merged in).
   rising to 9. `Strain` in `synth.rs` varies jaw, rasp, air and level within a
   noise. Still cleaner than the recording (7 to 13 dB) and weaker at its
   fundamental and above 3 kHz. The other noises have no reference.
-- Listening page, second version: **no verdict yet**.
+- Second version: **User: screams "too ghostly", the guard's Wilhelm "almost
+  sounds like a robotic replica" but "the rest sound horrible. you tried copying
+  it too hard"; sad "sounds better"; scared "choppy and horrible".** Do not
+  match the recording's noise or absolute pitch again: added air reads as a
+  ghost. Do not put pauses or speed jumps between words in quick speech.
+- Third version: screams keep only the hold and the crack, almost no air, and
+  each voice's own register (`anchor` 560 Hz, pitch ratio to the 0.5). Scared is
+  mildly quicker and higher, with a gentle tremble and no pauses. Sad, angry and
+  cheerful are byte-identical to the second version. **No verdict yet.**
 - The user said **no** to clearer tricky words ("village", "Halt!") and
   **maybe later** to a character picker in the Windows app.
 

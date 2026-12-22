@@ -32,7 +32,7 @@ pub struct Voice {
     pub melody: f64,
     /// Vowel length against consonants in dialogue. 1 is the usual rhythm.
     pub drawl: f64,
-    /// Rushes, hesitations and an uneven tremble, from 0 to 1.
+    /// Uneven pace from word to word and an uneven tremble, from 0 to 1.
     pub unsteady: f64,
     /// Each phrase sinks, trails off and is followed by a longer pause, from
     /// 0 to 1. Dialogue only.

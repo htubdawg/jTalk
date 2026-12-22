@@ -665,10 +665,11 @@ fn reshape_timing(plan: &mut Plan, voice: Voice, stress: &[Option<f64>]) {
             since_pause = 0;
         }
         if plan.cues.iter().any(|cue| cue.start == phone.start) {
-            // Fear bolts through a few words, catches, then bolts again.
+            // Some words hurry and others lag.
             rush = 0.45 * rush + 0.75 * spread();
             let chance = spread();
-            if since_pause >= 2 && chance < voice.unsteady - 0.45 {
+            // Only a drooping voice stops: pauses in quick speech sound chopped.
+            if voice.droop > 0.0 && since_pause >= 2 && chance < voice.unsteady - 0.45 {
                 clock += voice.unsteady * (0.13 + 0.07 * spread());
                 rush = -0.8;
                 since_pause = 0;
