@@ -1,5 +1,6 @@
 //! Procedural English speech and scored singing with a shared formant renderer.
 
+mod character;
 mod decimate;
 mod english;
 mod guessing;
@@ -11,6 +12,7 @@ mod timing;
 mod timing_coefficients;
 pub mod wildlife;
 
+pub use character::{Character, PersonKind};
 pub use english::{
     Pronunciations, SpeechPlanOptions, plan_expressive_speech, plan_speech,
     plan_speech_with_options, plan_speech_with_prosody, pronounce,

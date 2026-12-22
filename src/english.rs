@@ -6,6 +6,7 @@ use std::sync::LazyLock;
 use flate2::read::GzDecoder;
 
 use crate::prosody::{Nucleus, PhraseBoundary, SpeechProsody, append_pitch, is_continuation};
+use crate::synth::is_vowel;
 use crate::timing::{SpeechTiming, append_durations, retime_plan};
 use crate::{
     Cue, PHONE_SYMBOLS, PHONE_VARIANTS, Performance, Phone, Plan, Result, Voice, guessing, invalid,
@@ -585,12 +586,37 @@ fn plan_dialogue(
     if options.timing == SpeechTiming::Contextual {
         retime_plan(&mut plan, &durations, options.speed);
     }
+    shape_delivery(&mut plan, voice)?;
     Ok(Performance {
         plan,
         accents,
         notes: None,
         dynamics: Vec::new(),
     })
+}
+
+/// Apply a voice's own rhythm and melody range to the planned line.
+fn shape_delivery(plan: &mut Plan, voice: Voice) -> Result<()> {
+    if !(0.0..=2.0).contains(&voice.melody) {
+        return Err(invalid("melody must be between 0 and 2"));
+    }
+    if !(0.5..=2.0).contains(&voice.drawl) {
+        return Err(invalid("drawl must be between 0.5 and 2"));
+    }
+    if voice.drawl != 1.0 {
+        let durations: Vec<_> = plan
+            .phones
+            .iter()
+            .map(|phone| is_vowel(&phone.symbol).then_some((phone.end - phone.start) * voice.drawl))
+            .collect();
+        retime_plan(plan, &durations, 1.0);
+    }
+    if voice.melody != 1.0 {
+        for target in &mut plan.pitch {
+            target.hz = voice.speech_hz * (target.hz / voice.speech_hz).powf(voice.melody);
+        }
+    }
+    Ok(())
 }
 
 fn contextual_pronunciations<'a>(

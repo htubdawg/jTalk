@@ -89,6 +89,22 @@ Add `--oversample` to `speak` or `sing` to render at twice the WAV rate
 internally and filter before downsampling. See the
 [oversampling comparison](docs/oversampling.md).
 
+## Characters
+
+`jtalk characters` lists eight ready-made voices. `man`, `woman`, `child` and
+`elder` generate an ordinary person from a seed, and the same seed always
+gives the same voice.
+
+```sh
+jtalk speak "Who goes there?" --character ogre -o ogre.wav
+jtalk speak "Who goes there?" --character woman --voice-seed 12 -o villager.wav
+```
+
+Any voice also takes `--press` (vocal tension), `--rasp`, `--nasality`,
+`--melody` (pitch movement), `--drawl` (vowel length) and `--voice-seed`
+(its own breath noise). These override a character's own settings. In Rust, use
+`Character::named` or `Character::person`, and pass its `speed` to the planner.
+
 ## Prepare a vocal score
 
 1. Enter a single vocal melody with lyrics attached to its notes in MuseScore

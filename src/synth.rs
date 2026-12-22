@@ -20,7 +20,22 @@ pub struct Voice {
     /// Output gain. Classic renders peak-normalize before soft limiting.
     /// Expressive renders apply a fixed scale to preserve level differences.
     pub gain: f64,
+    /// Noise seed, so two people do not share the same breath and rasp.
+    pub seed: u32,
+    /// Vocal-fold tension, from -1 (slack and soft) to 1 (pressed and bright).
+    pub press: f64,
+    /// Rough, uneven voicing, from 0 (clean) to 1 (gravel).
+    pub rasp: f64,
+    /// How far the nose stays open during speech, from 0 to 1. Dialogue only.
+    pub nasality: f64,
+    /// Pitch movement in dialogue: 0 is a monotone and 1 the usual melody.
+    pub melody: f64,
+    /// Vowel length against consonants in dialogue. 1 is the usual rhythm.
+    pub drawl: f64,
 }
+
+/// The seed used before voices had their own.
+const DEFAULT_SEED: u32 = 0x82a2_b175;
 
 impl Default for Voice {
     fn default() -> Self {
@@ -32,6 +47,12 @@ impl Default for Voice {
             vibrato_cents: 0.0,
             vibrato_hz: 5.0,
             gain: 0.8,
+            seed: DEFAULT_SEED,
+            press: 0.0,
+            rasp: 0.0,
+            nasality: 0.0,
+            melody: 1.0,
+            drawl: 1.0,
         }
     }
 }
@@ -123,6 +144,10 @@ fn profile(symbol: &str) -> Profile {
         aspiration: 0.0,
         nasal: 0.0,
     }
+}
+
+pub(crate) fn is_vowel(symbol: &str) -> bool {
+    profile(symbol).vowel
 }
 
 pub(crate) fn is_voiced(symbol: &str) -> bool {
@@ -223,6 +248,11 @@ fn validate(plan: &Plan, voice: Voice, rate: u32) -> Result<()> {
         ("vibrato depth", voice.vibrato_cents, 0.0..=200.0),
         ("vibrato rate", voice.vibrato_hz, 0.0..=20.0),
         ("gain", voice.gain, 0.0..=4.0),
+        ("press", voice.press, -1.0..=1.0),
+        ("rasp", voice.rasp, 0.0..=1.0),
+        ("nasality", voice.nasality, 0.0..=1.0),
+        ("melody", voice.melody, 0.0..=2.0),
+        ("drawl", voice.drawl, 0.5..=2.0),
     ] {
         if !range.contains(&value) {
             return Err(invalid(format!(
@@ -721,7 +751,12 @@ fn render_voiced(
         return Err(invalid("render exceeds the 50 million sample limit"));
     }
     let mut samples = vec![0.0; frames];
-    let mut seed = 0x82a2_b175_u32;
+    // The generator sticks at zero.
+    let mut seed = if voice.seed == 0 {
+        DEFAULT_SEED
+    } else {
+        voice.seed
+    };
     let mut random = || {
         seed ^= seed << 13;
         seed ^= seed >> 17;
@@ -815,6 +850,7 @@ fn render_voiced(
     let mut period_jitter = 0.0;
     let mut shimmer = 1.0;
     let mut wander = 0.0;
+    let mut weak_cycle = false;
     let mut smoothed_hz = 0.0;
     let mut sub_up = false;
     let mut held_hz = 0.0;
@@ -844,7 +880,13 @@ fn render_voiced(
     } else {
         open_quotient
     };
-    let opening = open_quotient * if shout { 0.70 } else { 0.65 };
+    // Pressed folds stay shut for longer and close faster.
+    let open_quotient = if voice.press == 0.0 {
+        open_quotient
+    } else {
+        (open_quotient - 0.22 * voice.press).clamp(0.3, 0.95)
+    };
+    let opening = open_quotient * (if shout { 0.70 } else { 0.65 } + 0.12 * voice.press);
     // Pressed voices are brighter than breathy ones.
     let presence = if singing {
         1.6
@@ -852,7 +894,8 @@ fn render_voiced(
         1.8
     } else {
         1.0
-    } * (1.0 - 0.6 * voice.breath);
+    } * (1.0 - 0.6 * voice.breath)
+        * (1.0 + 0.8 * voice.press);
     let presence_follow = 1.0 - (-TAU * 1000.0 / rate).exp();
     let mut source_low = 0.0;
     let mut shout_presence_low = 0.0;
@@ -1274,6 +1317,14 @@ fn render_voiced(
                         shimmer += CYCLE_SHIMMER * random();
                     }
                     wander = 0.97 * wander + 0.3 * random();
+                    if voice.rasp > 0.0 {
+                        // Rough voices alternate strong and weak cycles, which
+                        // adds a growl an octave below the pitch.
+                        weak_cycle = !weak_cycle;
+                        let side = if weak_cycle { 1.0 } else { -1.0 };
+                        period_jitter += voice.rasp * (110.0 * side + 90.0 * random());
+                        shimmer *= 1.0 - voice.rasp * (0.3 + 0.3 * side + 0.15 * random());
+                    }
                 }
 
                 // Glottal flow with a smooth opening and an abrupt closure. Its
@@ -1469,7 +1520,11 @@ fn render_voiced(
                 // sweeping its anti-resonance down through the next vowel,
                 // which was heard as a "wah" on words such as "north". The
                 // anti-resonance stays where the last nasal put it.
-                let mut open_target = f64::from(shape.nasal > 0.0);
+                let mut open_target = if shape.nasal > 0.0 {
+                    1.0
+                } else {
+                    0.6 * voice.nasality
+                };
                 if shape.nasal > 0.0 {
                     velum_hz = shape.nasal * voice.formant_scale;
                 }

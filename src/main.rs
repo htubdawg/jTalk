@@ -7,10 +7,10 @@ use std::path::{Path, PathBuf};
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use jtalk::{
-    Pronunciations, RenderInput, RenderOptions, Result, SongOptions, SpeechArticulation,
-    SpeechDelivery, SpeechPlanOptions, SpeechProsody, SpeechTiming, Voice, plan_expressive_song,
-    plan_expressive_speech, plan_song, plan_speech_with_options, render_with_delivery,
-    render_with_options, wildlife, write_wav,
+    Character, PersonKind, Pronunciations, RenderInput, RenderOptions, Result, SongOptions,
+    SpeechArticulation, SpeechDelivery, SpeechPlanOptions, SpeechProsody, SpeechTiming, Voice,
+    plan_expressive_song, plan_expressive_speech, plan_song, plan_speech_with_options,
+    render_with_delivery, render_with_options, wildlife, write_wav,
 };
 
 #[derive(Parser)]
@@ -29,11 +29,14 @@ enum Command {
         #[arg(long, default_value = "127.0.0.1:8787")]
         bind: SocketAddr,
     },
+    /// List the ready-made characters for `speak --character`.
+    Characters,
     /// Speak English text.
     Speak {
         text: String,
-        #[arg(long, default_value_t = 1.0)]
-        speed: f64,
+        /// Speaking speed [default: 1, or the character's own]
+        #[arg(long)]
+        speed: Option<f64>,
         /// Dialogue intonation planner.
         #[arg(long, value_enum)]
         prosody: Option<ProsodyMode>,
@@ -142,6 +145,27 @@ struct Output {
     sample_rate: u32,
     #[arg(long, global = true, value_enum)]
     preset: Option<Preset>,
+    /// Ready-made character, or man, woman, child or elder with --voice-seed.
+    #[arg(long, global = true, conflicts_with = "preset")]
+    character: Option<String>,
+    /// Seed for a generated person, and for the noise in any voice.
+    #[arg(long, global = true)]
+    voice_seed: Option<u32>,
+    /// Vocal tension, -1 (slack) to 1 (pressed).
+    #[arg(long, global = true, allow_hyphen_values = true)]
+    press: Option<f64>,
+    /// Roughness, 0 to 1.
+    #[arg(long, global = true)]
+    rasp: Option<f64>,
+    /// Nasal tone in dialogue, 0 to 1.
+    #[arg(long, global = true)]
+    nasality: Option<f64>,
+    /// Pitch movement in dialogue, 0 (monotone) to 2.
+    #[arg(long, global = true)]
+    melody: Option<f64>,
+    /// Vowel length in dialogue, 0.5 (clipped) to 2 (drawled).
+    #[arg(long, global = true)]
+    drawl: Option<f64>,
     /// Speaking pitch in Hz. Singing takes pitch from the score.
     #[arg(long, global = true)]
     pitch: Option<f64>,
@@ -163,6 +187,21 @@ struct Output {
     /// Text file with one "word PHONE PHONE ..." override per line.
     #[arg(long, global = true)]
     pronunciations: Option<PathBuf>,
+}
+
+fn find_character(name: &str, seed: Option<u32>) -> Result<Character> {
+    let kind = match name {
+        "man" => PersonKind::Man,
+        "woman" => PersonKind::Woman,
+        "child" => PersonKind::Child,
+        "elder" => PersonKind::Elder,
+        _ => {
+            return Character::named(name).ok_or_else(|| {
+                format!("no character named {name:?}; see `jtalk characters`").into()
+            });
+        }
+    };
+    Ok(Character::person(kind, seed.unwrap_or(1)))
 }
 
 fn load_overrides(path: Option<&Path>) -> Result<Pronunciations> {
@@ -189,9 +228,15 @@ fn load_overrides(path: Option<&Path>) -> Result<Pronunciations> {
 
 fn run(cli: Cli) -> Result<()> {
     let settings = cli.output;
-    let preset = match settings.preset.unwrap_or(Preset::Default) {
-        Preset::Default => Voice::default(),
-        Preset::Robot => Voice::robot(),
+    let character = settings
+        .character
+        .as_deref()
+        .map(|name| find_character(name, settings.voice_seed))
+        .transpose()?;
+    let preset = match (&character, settings.preset) {
+        (Some(character), _) => character.voice,
+        (None, Some(Preset::Robot)) => Voice::robot(),
+        (None, _) => Voice::default(),
     };
     let voice = Voice {
         speech_hz: settings.pitch.unwrap_or(preset.speech_hz),
@@ -201,6 +246,12 @@ fn run(cli: Cli) -> Result<()> {
         vibrato_cents: settings.vibrato.unwrap_or(preset.vibrato_cents),
         vibrato_hz: settings.vibrato_hz.unwrap_or(preset.vibrato_hz),
         gain: settings.gain.unwrap_or(preset.gain),
+        seed: settings.voice_seed.unwrap_or(preset.seed),
+        press: settings.press.unwrap_or(preset.press),
+        rasp: settings.rasp.unwrap_or(preset.rasp),
+        nasality: settings.nasality.unwrap_or(preset.nasality),
+        melody: settings.melody.unwrap_or(preset.melody),
+        drawl: settings.drawl.unwrap_or(preset.drawl),
     };
     let pronunciations = load_overrides(settings.pronunciations.as_deref())?;
     let audio = match cli.command {
@@ -236,6 +287,13 @@ fn run(cli: Cli) -> Result<()> {
                 return Err("give a kind and a sound, or --list".into());
             };
             wildlife::render_call(&kind, &sound, options, settings.sample_rate)?.audio
+        }
+        Command::Characters => {
+            for character in Character::cast() {
+                println!("{}  {}", character.name, character.about);
+            }
+            println!("man, woman, child, elder  a new person for each --voice-seed");
+            return Ok(());
         }
         Command::Serve { bind } => return web::serve(bind, &pronunciations),
         Command::Speak {
@@ -274,7 +332,7 @@ fn run(cli: Cli) -> Result<()> {
                 ArticulationMode::Connected => SpeechArticulation::Connected,
             };
             let options = SpeechPlanOptions {
-                speed,
+                speed: speed.unwrap_or(character.as_ref().map_or(1.0, |c| c.speed)),
                 prosody,
                 timing,
             };

@@ -15,6 +15,24 @@ wildlife merged in).
    "Fresh container setup" before measuring anything.
 3. The learned speech melody is now the default ("Session 5f"). The user called the copied melody "really good" and the learned one with the glide "alright": the gap between them is the lead (see the ideas at the end of "Session 5d").
 
+## Session 2026-12-22: character voices
+
+- The user asked whether the synth can voice many unique characters, then for
+  a sample. `src/character.rs` has a cast of eight and
+  `Character::person(kind, seed)`; the CLI has `--character`, `--voice-seed`
+  and `jtalk characters`. The Windows app has no character picker yet, and
+  the downloads were not rebuilt.
+- New `Voice` fields `seed`, `press`, `rasp`, `nasality`, `melody`, `drawl`.
+  At their defaults, normal, shout, whisper, expressive and sung renders are
+  byte-identical to before. `Voice::seed` covers that item of jSword Step 0.
+- Whisper base.en heard "Welcome, stranger. The market is open until sunset."
+  correctly in all eight characters and in men and women 1-4. Harder lines
+  still fail, mostly in the default voice too ("village", "Halt! Put that sword
+  away"). Large throats with high pitch break down (13 of 19 words wrong at
+  scale 0.75, 270 Hz), so `person` ties pitch to throat size.
+- Listening page "Character voice lineup": **no verdict yet**. The cast is
+  not approved by ear.
+
 ## Session 2026-12-19/21: jSword
 
 - **jSword** (`htubdawg/jSword`, private) is the owner's Bevy 0.20 Rust game.
