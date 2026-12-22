@@ -85,7 +85,8 @@ wildlife merged in).
 - Seventh version (cheerful only): `smile` is gone; raising the vowel formants
   or the base pitch changes who is speaking. `lightness` keeps only its
   shallower dips. Speaker-model likeness to calm went 0.90 to 0.95, so that
-  model does catch this kind of error. **No verdict yet.**
+  model does catch this kind of error. **User: "pretty good".** The moods are
+  settled; do not retune them unless the user asks.
 - The user said **no** to clearer tricky words ("village", "Halt!") and
   **maybe later** to a character picker in the Windows app.
 
