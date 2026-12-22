@@ -1,4 +1,14 @@
-use crate::Voice;
+use crate::{
+    Audio, Pronunciations, RenderInput, RenderOptions, Result, SpeechDelivery, SpeechPlanOptions,
+    Voice, plan_speech_with_options, render_noise, render_with_delivery,
+};
+
+/// How characters were rendered when their voices were settled by ear.
+const APPROVED: RenderOptions = RenderOptions {
+    oversample: true,
+    articulation: crate::SpeechArticulation::Classic,
+    clean: false,
+};
 
 /// A person to speak as: a voice and the speed they talk at.
 #[derive(Clone, Debug)]
@@ -153,6 +163,36 @@ impl Character {
                 },
             ),
         ]
+    }
+
+    /// Speak a line exactly as approved in listening tests: at this character's
+    /// own speed, with the quality settings those tests used. They were heard
+    /// at 48 kHz.
+    pub fn say(
+        &self,
+        text: &str,
+        delivery: SpeechDelivery,
+        pronunciations: &Pronunciations,
+        sample_rate: u32,
+    ) -> Result<Audio> {
+        let options = SpeechPlanOptions {
+            speed: self.speed,
+            ..Default::default()
+        };
+        let plan = plan_speech_with_options(text, self.voice, pronunciations, options)?;
+        render_with_delivery(
+            RenderInput::Speech(&plan),
+            self.voice,
+            sample_rate,
+            APPROVED,
+            delivery,
+        )
+    }
+
+    /// Make a wordless sound from [`crate::noises`] with the approved quality
+    /// settings. Take 0 is the approved one; others vary it a little.
+    pub fn noise(&self, name: &str, take: u32, sample_rate: u32) -> Result<Audio> {
+        render_noise(name, self.voice, take, sample_rate, APPROVED)
     }
 
     /// The same person in a mood.

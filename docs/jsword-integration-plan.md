@@ -1,10 +1,9 @@
 # Building jTalk into jSword: plan
 
-Status: resumed 2026-12-22. Nothing is in jSword yet. In jTalk, voice seeds,
-voices from people, moods and wordless sounds are built and approved by the
-owner; the rest of Step 0 is next. What is done and left is in
-[handoff.md](handoff.md), "Next: jSword prep". Timings below are from
-2967cba, before characters.
+Status: resumed 2026-12-22. Nothing is in jSword yet. Step 0 is done; Step 1 is
+next. What the game calls is in [handoff.md](handoff.md), "jSword prep: done".
+Timings in section 1 are from 2967cba, before characters and without
+oversampling; a character line takes two to five times as long.
 
 jSword (`htubdawg/jSword`, read from `claude-branch-five` and checked against
 branches three, four and six) already plans for jTalk. In `docs/VILLAGERS.md`
@@ -72,29 +71,17 @@ Measured here (release build, one core, 4-core container):
 Each step can be played or heard on its own. Steps 0 and 1 are in this
 repository. The rest are in jSword.
 
-### Step 0: make jTalk a clean library (jTalk)
+### Step 0: make jTalk a clean library (jTalk): done
 
-- Features in `Cargo.toml`: `default = []` for the library, with `cli = ["dep:clap"]`,
-  `serve = ["dep:tiny_http"]`, `musicxml = ["dep:roxmltree", "dep:zip"]`
-  and `desktop`. The bins get `required-features`. The game's dependency tree
-  is then `flate2` and `loqui-g2p` only.
-- **A per-voice noise seed.** `synth.rs` seeds its noise with the constant
-  `0x82a2_b175`, so every voice breathes and jitters identically. Add
-  `Voice::seed: u32`, defaulting to the current constant so that existing
-  renders do not change.
-- `jtalk::warm()` loads the dictionary and the G2P model, for a startup thread
-  to call.
-- `Pronunciations::parse(&str)` reads the override file's text. The game reads
-  its own copy through `pack::read_string`, never `std::fs`.
-- A `GameVoice` preset with the owner's dialogue settings (breath 0.73, jitter
-  0, oversample), so the game starts where the desktop app sounds right.
-- Tests: the existing suite with `--no-default-features`, plus one test that
-  two renders with the same seed are bit-identical.
+The features `cli`, `desktop` and `musicxml` are on by default, so jTalk's own
+commands need no flags; the game turns them off. `Voice::seed`, `jtalk::warm()`,
+`Pronunciations::parse`, `Character::say` and `Character::noise` are in the
+library, and the tests pass with and without the default features.
 
 ### Step 1: bring it in (jSword)
 
 - Add the `jtalk/` subtree as a workspace member and add
-  `jtalk = { path = "../jtalk" }` to `game/Cargo.toml`. Run `cargo test --workspace`.
+  `jtalk = { path = "../jtalk", default-features = false }` to `game/Cargo.toml`. Run `cargo test --workspace`.
 - `docs/DESIGN.md` §24 and the CLAUDE.md layout table get a `jtalk/` row. A
   `docs/research/` note records the subtree commit.
 
@@ -107,7 +94,7 @@ repository. The rest are in jSword.
   person's seed) and a `Delivery` (talk, murmur, shout or whisper, from jTalk's
   `SpeechDelivery`).
 - **Rendering:** the cache key is the hash of (text, voice, delivery). On a
-  miss, a task runs `plan_speech_with_options` and `render_with_options` at 48 kHz. The
+  miss, a task runs `Character::say` or `Character::noise` at 48 kHz. The
   cache is LRU and capped at about 32 MB (about 3 minutes of speech).
 - **Playback:** `VoiceClip { samples: Arc<[f32]>, rate }` implements Bevy's
   `Decodable` and is registered with `add_audio_source`, so no WAV encoding and
@@ -115,9 +102,12 @@ repository. The rest are in jSword.
   `world_sound_gain` from the speaker's head, with the reach from VILLAGERS.md
   "Hearing" (murmur 5 m, talk 15 m, shout 80 m). A **Voices** slider joins
   Master, Game and Music in `Volumes`.
+- **Levels:** renders are peak-normalised, so the game measures each clip and
+  sets its loudness by delivery and noise (figures in the handoff). Untouched,
+  a shout comes out quieter than talking.
 - **Cues:** a `SpokenLine { cues, started }` component on the speaker, so the
   text over the head can appear word by word and the jaw can move later.
-- **Checks:** a test that renders a line in under 50 ms, and
+- **Checks:** a test that renders a line in under 250 ms, and
   `jsword --say "text" --wav out.wav` to hear the game's own voice path
   headless in the container. In play, `/say text` in the combat log's chat
   speaks from your own fighter.
@@ -137,7 +127,7 @@ Most of this now exists in jTalk as `Character::person` and
 
 ### Step 4: the first sounds in play (jSword)
 
-1. **A scream on down** (PLAN.md; jTalk's `render_noise("scream", …)`): a short scream from the ragdoll's head
+1. **A scream on down** (PLAN.md; jTalk's `Character::noise("scream", …)`): a short scream from the ragdoll's head
    on the killing cut, its pitch from the fighter's seed. This is the
    smallest piece that ships, and the owner hears it in every fight.
 2. **Villager barks:** a greeting as you pass and "Put that away" at a drawn

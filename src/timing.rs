@@ -56,6 +56,7 @@ fn duration(
     Some((log_duration + adjustment).exp().clamp(0.012, 0.260))
 }
 
+#[cfg(feature = "musicxml")]
 pub(crate) fn preferred_duration(sounds: &[Sound], index: usize) -> f64 {
     duration(sounds, index, false, None).unwrap_or_else(|| crate::english::weight(sounds[index]))
 }

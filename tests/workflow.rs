@@ -1,11 +1,13 @@
 use jtalk::{
-    Cue, PHONE_SYMBOLS, PHONE_VARIANTS, Phone, Pitch, Plan, Pronunciations, RenderInput,
-    RenderOptions, SongOptions, SpeechArticulation, SpeechDelivery, SpeechPlanOptions,
-    SpeechProsody, SpeechTiming, Voice, plan_expressive_song, plan_expressive_speech, plan_song,
-    plan_speech, plan_speech_with_options, plan_speech_with_prosody, pronounce, render,
-    render_clean, render_performance, render_singing, render_with_articulation,
-    render_with_delivery, render_with_options, song_lines, write_wav,
+    Character, Cue, Mood, PHONE_SYMBOLS, PHONE_VARIANTS, PersonKind, Phone, Pitch, Plan,
+    Pronunciations, RenderInput, RenderOptions, SpeechArticulation, SpeechDelivery,
+    SpeechPlanOptions, SpeechProsody, SpeechTiming, Voice, plan_expressive_speech, plan_speech,
+    plan_speech_with_options, plan_speech_with_prosody, pronounce, render, render_clean,
+    render_noise, render_performance, render_with_articulation, render_with_delivery,
+    render_with_options, write_wav,
 };
+#[cfg(feature = "musicxml")]
+use jtalk::{SongOptions, plan_expressive_song, plan_song, render_singing, song_lines};
 
 #[test]
 fn whisper_is_aperiodic_and_shout_projects_at_the_same_base_pitch() {
@@ -299,6 +301,7 @@ fn oversampling_validates_pitch_at_the_output_rate() {
 }
 
 #[test]
+#[cfg(feature = "musicxml")]
 fn musicxml_melisma_is_one_syllable_with_three_pitches() {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -899,6 +902,7 @@ fn quiet_dialogue_keeps_the_s_and_t_release_in_stay() {
 }
 
 #[test]
+#[cfg(feature = "musicxml")]
 fn sung_with_has_a_voiced_dental_without_strong_high_frequency_ripple() {
     let plan = plan_song(
         concat!(
@@ -1027,6 +1031,7 @@ fn expressive_dialogue_selects_contextual_forms_and_preserves_overrides() {
 }
 
 #[test]
+#[cfg(feature = "musicxml")]
 fn expressive_song_fits_consonants_around_the_original_score() {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -1399,4 +1404,55 @@ fn clean_speech_limits_aspiration_across_a_word_boundary() {
         aperiodic(&inside.samples),
         aperiodic(&across.samples)
     );
+}
+
+#[test]
+fn a_character_line_needs_no_settings_from_the_caller() {
+    let speaker = Character::person(PersonKind::Woman, 3).in_mood(Mood::Angry);
+    let words = Pronunciations::parse("# names\r\n\r\nTanaka T AA0 N AA1 K AA0 # chief\n").unwrap();
+    assert_eq!(
+        pronounce("Tanaka", &words).unwrap(),
+        ["T", "AA", "N", "AA", "K", "AA"]
+    );
+    let text = "Tanaka, put that away!";
+    let options = RenderOptions {
+        oversample: true,
+        ..Default::default()
+    };
+    let plan = plan_speech(text, speaker.voice, speaker.speed, &words).unwrap();
+    let by_hand = render_with_delivery(
+        RenderInput::Speech(&plan),
+        speaker.voice,
+        48_000,
+        options,
+        SpeechDelivery::Shout,
+    )
+    .unwrap();
+    let say = || {
+        speaker
+            .say(text, SpeechDelivery::Shout, &words, 48_000)
+            .unwrap()
+    };
+    let line = say();
+    assert!(line.samples == by_hand.samples);
+    assert_eq!(line.cues, by_hand.cues);
+    // The same on another thread, as a game renders it.
+    let other = std::thread::scope(|scope| scope.spawn(say).join().unwrap());
+    assert!(line.samples == other.samples);
+
+    let hurt = render_noise("hurt", speaker.voice, 0, 48_000, options).unwrap();
+    assert!(speaker.noise("hurt", 0, 48_000).unwrap().samples == hurt.samples);
+}
+
+#[test]
+fn override_errors_name_the_line() {
+    let error = Pronunciations::parse("Edo EH1 D OW0\n# fine\nKyoto QQ\n").unwrap_err();
+    assert!(error.to_string().starts_with("3: "), "{error}");
+    assert!(Pronunciations::parse("Edo").is_err());
+}
+
+#[test]
+fn warming_up_is_repeatable() {
+    jtalk::warm().unwrap();
+    jtalk::warm().unwrap();
 }

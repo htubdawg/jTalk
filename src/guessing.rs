@@ -8,12 +8,19 @@ use crate::{Result, invalid};
 static MODEL: LazyLock<Result<NeuralG2p>> =
     LazyLock::new(|| Ok(NeuralG2p::load(Dialect::American)?));
 
+fn model() -> Result<&'static NeuralG2p> {
+    MODEL.as_ref().map_err(|error| invalid(error.to_string()))
+}
+
+pub(crate) fn warm() -> Result<()> {
+    model().map(|_| ())
+}
+
 pub(crate) fn guess(word: &str) -> Result<Option<Vec<Sound>>> {
     if word.chars().count() > MAX_WORD_CHARS || word.bytes().any(|c| c.is_ascii_digit()) {
         return Ok(None);
     }
-    let model = MODEL.as_ref().map_err(|error| invalid(error.to_string()))?;
-    Ok(model
+    Ok(model()?
         .phonemize(word)
         .and_then(|phones| from_kokoro(&phones)))
 }

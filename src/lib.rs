@@ -4,6 +4,7 @@ mod character;
 mod decimate;
 mod english;
 mod guessing;
+#[cfg(feature = "musicxml")]
 mod musicxml;
 mod noises;
 mod performance;
@@ -18,6 +19,7 @@ pub use english::{
     Pronunciations, SpeechPlanOptions, plan_expressive_speech, plan_speech,
     plan_speech_with_options, plan_speech_with_prosody, pronounce,
 };
+#[cfg(feature = "musicxml")]
 pub use musicxml::{SongLine, SongOptions, plan_expressive_song, plan_song, song_lines};
 pub use noises::{noises, render_noise};
 pub use performance::Performance;
@@ -34,6 +36,15 @@ use std::io;
 
 /// A pronunciation or score feature that jTalk could not interpret.
 pub type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
+
+/// Load the dictionary and the pronunciation guesser now, on this thread.
+///
+/// They otherwise load on first use, which delays the first spoken line. Safe
+/// to call more than once and from any thread.
+pub fn warm() -> Result<()> {
+    english::warm();
+    guessing::warm()
+}
 
 fn invalid(message: impl Into<String>) -> Box<dyn Error + Send + Sync> {
     io::Error::new(io::ErrorKind::InvalidData, message.into()).into()
@@ -80,6 +91,7 @@ pub struct Plan {
     pub duration: f64,
 }
 
+#[cfg(feature = "musicxml")]
 fn midi_hz(note: f64) -> f64 {
     440.0 * 2.0_f64.powf((note - 69.0) / 12.0)
 }

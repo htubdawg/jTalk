@@ -1,7 +1,7 @@
 mod web;
 
 use std::fs::File;
-use std::io::{self, BufRead, BufReader, BufWriter};
+use std::io::{self, BufWriter};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
@@ -229,25 +229,16 @@ fn find_character(name: &str, seed: Option<u32>) -> Result<Character> {
 }
 
 fn load_overrides(path: Option<&Path>) -> Result<Pronunciations> {
-    let mut pronunciations = Pronunciations::default();
-    if let Some(path) = path {
-        let reader = BufReader::new(File::open(path)?);
-        for (index, line) in reader.lines().enumerate() {
-            let line = line?;
-            let rule = line.split('#').next().unwrap().trim();
-            if rule.is_empty() {
-                continue;
-            }
-            let (word, phones) = rule.split_once(char::is_whitespace).unwrap_or((rule, ""));
-            pronunciations.insert(word, phones).map_err(|error| {
-                io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    format!("{}:{}: {error}", path.display(), index + 1),
-                )
-            })?;
-        }
-    }
-    Ok(pronunciations)
+    let Some(path) = path else {
+        return Ok(Pronunciations::default());
+    };
+    Pronunciations::parse(&std::fs::read_to_string(path)?).map_err(|error| {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("{}:{error}", path.display()),
+        )
+        .into()
+    })
 }
 
 fn run(cli: Cli) -> Result<()> {

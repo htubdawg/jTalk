@@ -84,11 +84,32 @@ static DICTIONARY: LazyLock<HashMap<String, Vec<Vec<Sound>>>> = LazyLock::new(||
     dictionary
 });
 
+pub(crate) fn warm() {
+    LazyLock::force(&DICTIONARY);
+}
+
 /// Project-specific names, dialect choices, and intentional pronunciations.
 #[derive(Clone, Debug, Default)]
 pub struct Pronunciations(HashMap<String, Vec<Sound>>);
 
 impl Pronunciations {
+    /// Read one `word PHONE PHONE ...` override per line. `#` starts a comment.
+    /// Errors begin with the line number.
+    pub fn parse(text: &str) -> Result<Self> {
+        let mut pronunciations = Self::default();
+        for (index, line) in text.lines().enumerate() {
+            let rule = line.split('#').next().unwrap().trim();
+            if rule.is_empty() {
+                continue;
+            }
+            let (word, phones) = rule.split_once(char::is_whitespace).unwrap_or((rule, ""));
+            pronunciations
+                .insert(word, phones)
+                .map_err(|error| invalid(format!("{}: {error}", index + 1)))?;
+        }
+        Ok(pronunciations)
+    }
+
     pub fn insert(&mut self, word: &str, phones: &str) -> Result<()> {
         let key = normalize(word);
         if !key.chars().any(is_word_base) || key.chars().any(|c| !is_word(c)) {
@@ -196,6 +217,7 @@ pub fn pronounce(word: &str, pronunciations: &Pronunciations) -> Result<Vec<&'st
         .collect())
 }
 
+#[cfg(feature = "musicxml")]
 pub(crate) fn lyric_syllables(
     word: &str,
     spelling: &[&str],
@@ -261,6 +283,7 @@ pub(crate) fn lyric_syllables(
     Ok(syllables)
 }
 
+#[cfg(feature = "musicxml")]
 fn onset_start(between: &[Sound], next: &str) -> usize {
     if next.starts_with(['a', 'e', 'i', 'o', 'u']) {
         return between.len();
@@ -308,6 +331,7 @@ pub(crate) fn weight(phone: Sound) -> f64 {
     }
 }
 
+#[cfg(feature = "musicxml")]
 pub(crate) fn distribute(plan: &mut Plan, sounds: &[Sound], start: f64, end: f64) {
     let total: f64 = sounds.iter().copied().map(weight).sum();
     let mut cursor = start;

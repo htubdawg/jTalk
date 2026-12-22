@@ -4,57 +4,66 @@ Branch `claude-branch-one` (started from `gpt-branch-one`, 44334c4). Work only
 on this branch, **even when the session names another branch** (the user was
 angry when a session wrote to its own `claude/...` branch instead). Everything
 below is committed and pushed. Last updated 2026-12-22 (character voices, moods
-and noises approved; jSword prep is next).
+and noises approved; jSword prep done).
 
 ## Start here
 
-**Next task: prepare the synth to go into jSword.** The user said on 2026-12-22:
-"the next thing we do is prep the synth to be put into jsword", which ends the
-earlier hold. Do Step 0 below, in this repository. Moving the code into jSword
-(Step 1 on) changes another repository: check with the user first.
+**Next task: move the synth into jSword** (Step 1 on in
+[jsword-integration-plan.md](jsword-integration-plan.md)). The prep in this
+repository (Step 0) is done. jSword is another repository: check with the user
+before starting, and ask which of its branches is current.
 
-1. Read "Next: jSword prep" below, then
+1. Read "jSword prep: done" below, then
    [jsword-integration-plan.md](jsword-integration-plan.md).
 2. Read "Working with the user".
-3. The voice work is approved. Leave how it sounds alone: every change in the
-   prep must keep renders byte-identical (check in "Next: jSword prep").
+3. The voice work is approved. Leave how it sounds alone: any change
+   must keep renders byte-identical (check in "jSword prep: done").
 4. The rest of this file is history for tuning by ear. A fresh container has
    none of its research files; "Fresh container setup" is only needed to measure.
 
-## Next: jSword prep
+## jSword prep: done
 
-Step 0 of the plan, checked against the code on 2026-12-22:
+What the game uses, all in the library:
 
-| Item | State |
+| Call | Does |
 | --- | --- |
-| `Voice::seed` | Done |
-| Voices from people, moods (plan Step 3) | Done here: `Character::person(kind, seed)`, `Character::in_mood` |
-| Wordless sounds (the scream on down, plan Step 4) | Done: `render_noise(name, voice, take, rate, options)` |
-| Cargo features, so the game builds only `flate2` and `loqui-g2p` | **To do.** All eight dependencies are unconditional. `clap`, `serde`, `serde_json` and `tiny_http` serve the CLI and web UI; `roxmltree` and `zip` serve MusicXML; `windows-sys` serves the desktop app |
-| `jtalk::warm()` | **To do** |
-| `Pronunciations::parse(&str)` | **To do.** The parser is `load_overrides` in `main.rs`; move it to the library and have the CLI call it |
-| Game preset | **To do.** Characters already carry breath 0.73 or their own, and jitter 0, but the caller must still pass `character.speed` to the planner and `oversample: true` to the renderer. Forgetting either changes the approved voice, so add one call that takes a character and a line and returns `Audio` |
-| Tests with `--no-default-features`; same seed gives the same samples | **To do** (the second exists for characters and noises) |
+| `jtalk = { ..., default-features = false }` | Leaves out the CLI, web page, Windows app and MusicXML. Direct dependencies are then `flate2` and `loqui-g2p` (33 crates in all, against 62). Defaults stay on so the usual commands work here |
+| `jtalk::warm()` | Loads the dictionary and the pronunciation guesser (170 ms). Call it on a startup thread |
+| `Pronunciations::parse(&str)` | Reads an override file's text; the CLI uses it too |
+| `Character::say(text, delivery, &pronunciations, 48_000)` | A line at the character's own speed with the approved settings |
+| `Character::noise(name, take, 48_000)` | A wordless sound with the approved settings |
+| `Character::person(kind, seed)`, `Character::in_mood(mood)` | Who is speaking and how they feel |
+
+Render times (release, one core of the cloud container, 48 kHz, oversampled):
+
+| Line | guard | ogre | child |
+| --- | ---: | ---: | ---: |
+| "Put that away!" | 16 ms | 30 ms | 26 ms |
+| "Down to the square, then the lane by the big storehouse." | 55 ms | 123 ms | 90 ms |
+| `scream` | 32 ms | 47 ms | 47 ms |
+
+**Loudness: the game must set levels itself.** Renders are peak-normalised, so
+they do not match by ear. Loudest 0.4 s (plain RMS) against the same
+character's spoken line: `hmm` is 3 to 9 dB louder, screams 3 to 10 dB,
+`sigh` 1 to 6 dB, and **a shout is 2 to 5 dB quieter than normal speech**. The
+other noises are within about 6 dB. The soundboard hid this by matching each
+clip.
 
 Things to know:
 
 - **Everything approved on the soundboard was rendered with `oversample: true`
-  at 48 kHz.** `take` 0 is the noise the user heard; other takes vary it.
-- Renders are peak-normalised to `Voice::gain`; angry sets it 15% up and sad
-  30% down. The soundboard also matched loudness per clip, so in the game a
-  noise and a line may differ in level. Not checked.
+  at 48 kHz.** `say` and `noise` do that; `take` 0 is the noise the user heard.
+- Angry sets `Voice::gain` 15% up and sad 30% down.
 - `PersonKind` is man, woman, child or elder. jSword's `docs/VILLAGERS.md`
   has ages, sexes and states; mapping them belongs in jSword. `for_state`'s
   "mourning" is `Mood::Sad`.
-- Render times in the plan predate characters. Measure again, a character line
-  with oversampling included, before promising a budget.
 - **Byte-identity check:** build the current commit, copy `target/release/jtalk`
   aside, then `cmp` its WAVs with the new build's: default, `--breath 0.73
   --jitter 0 --oversample`, shout, whisper, `--expressive`, `sing
   examples/stay-with-me.musicxml`, each `--character` with each `--mood`, and
-  each `noise`.
-- `cargo test --release` has 17 library and 33 workflow tests (about 30 s,
-  nearly all wildlife). `cargo clippy --release --all-targets` is clean. The
+  each `noise`. The prep passed this on 331 files.
+- `cargo test --release` has 17 library and 36 workflow tests (about 35 s,
+  nearly all wildlife); run it with `--no-default-features` as well (16 and 33). `cargo clippy --release --all-targets` is clean. The
   Windows app type-checks with
   `cargo check --target x86_64-pc-windows-gnu --bin jtalk-desktop`.
 - `downloads/` holds builds from before the characters. The user said "maybe
@@ -158,7 +167,7 @@ Things to know:
   goes into jSword's workspace as a `jtalk/` member crate (git subtree), linked
   as a library, rendered on Bevy's background threads. No server, no separate
   process. The user put it on hold on 12-19 and **resumed it on
-  12-22** (see "Next: jSword prep"). Its Step 0 was (feature-gate the CLI, server,
+  12-22** (see "jSword prep: done"). Its Step 0 was (feature-gate the CLI, server,
   desktop app and MusicXML; `Voice::seed` in place of the fixed noise seed
   `0x82a2_b175` in `synth.rs`; `warm()`; `Pronunciations::parse`; a game preset).
 - **Measured** (release, one core of this 4-core container, not the user's PC):
