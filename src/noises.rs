@@ -3,11 +3,8 @@
 //! This is a phonetic dictionary in which each phone also carries a length and
 //! a pitch movement, because those are what separate a scream from "ah".
 
-use crate::synth::{SpeechDelivery, is_vowel};
-use crate::{
-    Audio, Cue, Phone, Pitch, Plan, RenderInput, RenderOptions, Result, Voice, invalid,
-    render_with_delivery,
-};
+use crate::synth::{SpeechDelivery, Strain, is_vowel, render_strained};
+use crate::{Audio, Cue, Phone, Pitch, Plan, RenderInput, RenderOptions, Result, Voice, invalid};
 
 /// Phone (or "-" for silence), seconds, then the pitch in semitones from the
 /// speaking pitch at the start and end of the phone.
@@ -23,6 +20,12 @@ struct Noise {
     breath: f64,
     /// How far a low voice leaps toward a scream's register, from 0 to 1.
     lift: f64,
+    /// The pitch in Hz that 0 semitones means for a 118 Hz speaker, for sounds
+    /// that leave the speaking range. Other voices land nearer to it than
+    /// their speech would suggest. Zero keeps to the speaking pitch.
+    anchor: f64,
+    /// Seconds from the start, jaw opening, rasp, air and level in dB.
+    strain: &'static [[f64; 5]],
     steps: &'static [Step],
 }
 
@@ -35,6 +38,13 @@ const NOISES: &[Noise] = &[
         rasp: 0.0,
         breath: 0.1,
         lift: 0.0,
+        anchor: 0.0,
+        strain: &[
+            [0.0, 0.0, 0.1, 0.04, -3.0],
+            [0.3, 0.1, 0.0, 0.033, 0.0],
+            [0.8, 0.0, 0.0, 0.033, -5.0],
+            [1.15, 0.0, 0.1, 0.04, -12.0],
+        ],
         steps: &[
             ("HH", 0.09, 6.0, 6.0),
             ("AA", 0.13, 9.0, 6.0),
@@ -56,6 +66,8 @@ const NOISES: &[Noise] = &[
         rasp: 0.1,
         breath: 0.0,
         lift: 0.0,
+        anchor: 0.0,
+        strain: &[],
         steps: &[
             ("HH", 0.07, 1.0, 1.0),
             ("M", 0.11, 2.0, -1.0),
@@ -73,6 +85,12 @@ const NOISES: &[Noise] = &[
         rasp: 0.25,
         breath: -0.2,
         lift: 0.2,
+        anchor: 0.0,
+        strain: &[
+            [0.0, 0.0, 0.0, 0.033, -4.0],
+            [0.3, 0.2, 0.1, 0.04, 0.0],
+            [0.9, 0.0, 0.2, 0.04, -9.0],
+        ],
         steps: &[
             ("HH", 0.06, 8.0, 8.0),
             ("AE", 0.10, 10.0, 12.0),
@@ -94,6 +112,8 @@ const NOISES: &[Noise] = &[
         rasp: 0.0,
         breath: 0.4,
         lift: 0.0,
+        anchor: 0.0,
+        strain: &[],
         steps: &[
             ("HH", 0.16, 3.0, 3.0),
             ("AH", 0.55, 3.0, -6.0),
@@ -108,6 +128,8 @@ const NOISES: &[Noise] = &[
         rasp: 0.0,
         breath: 0.0,
         lift: 0.0,
+        anchor: 0.0,
+        strain: &[],
         steps: &[("HH", 0.10, 0.0, 0.0), ("AH", 0.26, 0.0, 0.0)],
     },
     Noise {
@@ -118,6 +140,8 @@ const NOISES: &[Noise] = &[
         rasp: 0.0,
         breath: 0.0,
         lift: 0.0,
+        anchor: 0.0,
+        strain: &[],
         steps: &[("M", 0.22, 0.0, 2.0), ("M", 0.42, 2.0, -5.0)],
     },
     Noise {
@@ -128,6 +152,12 @@ const NOISES: &[Noise] = &[
         rasp: 0.35,
         breath: 0.0,
         lift: 0.0,
+        anchor: 0.0,
+        strain: &[
+            [0.0, 0.0, 0.2, 0.1, 0.0],
+            [0.08, 0.1, 0.1, 0.067, 0.0],
+            [0.21, 0.0, 0.2, 0.083, -12.0],
+        ],
         steps: &[("HH", 0.04, 2.0, 2.0), ("AH", 0.17, 4.0, -4.0)],
     },
     Noise {
@@ -138,6 +168,12 @@ const NOISES: &[Noise] = &[
         rasp: 0.25,
         breath: 0.0,
         lift: 0.2,
+        anchor: 0.0,
+        strain: &[
+            [0.0, 0.2, 0.0, 0.05, 0.0],
+            [0.1, 0.5, 0.15, 0.1, 0.0],
+            [0.27, 0.0, 0.1, 0.083, -10.0],
+        ],
         steps: &[
             ("AH", 0.07, 5.0, 9.0),
             ("AA", 0.20, 9.0, 2.0),
@@ -152,6 +188,12 @@ const NOISES: &[Noise] = &[
         rasp: 0.45,
         breath: 0.2,
         lift: 0.0,
+        anchor: 0.0,
+        strain: &[
+            [0.0, 0.0, 0.0, 0.033, -6.0],
+            [0.3, 0.1, 0.1, 0.053, 0.0],
+            [1.1, 0.0, 0.2, 0.033, -12.0],
+        ],
         steps: &[
             ("UH", 0.25, -1.0, 3.0),
             ("AO", 0.60, 3.0, -5.0),
@@ -166,6 +208,12 @@ const NOISES: &[Noise] = &[
         rasp: 0.1,
         breath: 0.3,
         lift: 0.0,
+        anchor: 0.0,
+        strain: &[
+            [0.0, 0.0, 0.0, 0.06, -2.0],
+            [0.7, 0.0, 0.1, 0.06, 0.0],
+            [1.3, 0.0, 0.0, 0.05, -12.0],
+        ],
         steps: &[
             ("HH", 0.10, 7.0, 7.0),
             ("AH", 0.16, 9.0, 6.0),
@@ -181,31 +229,56 @@ const NOISES: &[Noise] = &[
         name: "scream",
         about: "Terror, or going down in a fight",
         whisper: false,
-        press: 0.6,
-        rasp: 0.35,
+        press: 0.2,
+        rasp: 0.0,
         breath: 0.0,
-        lift: 0.5,
+        lift: 0.0,
+        anchor: 640.0,
+        strain: &[
+            [0.0, 0.5, 0.2, 0.3, -8.0],
+            [0.12, 1.0, 0.3, 0.5, 0.0],
+            [0.55, 1.0, 0.45, 0.6, 0.0],
+            [0.95, 0.7, 0.6, 0.5, -4.0],
+            [1.25, 0.2, 0.5, 0.4, -16.0],
+        ],
         steps: &[
-            ("AE", 0.12, 8.0, 15.0),
-            ("AA", 0.55, 15.0, 16.0),
-            ("AA", 0.45, 16.0, 8.0),
-            ("HH", 0.12, 8.0, 8.0),
+            ("AE", 0.12, -8.0, -1.0),
+            ("AA", 0.50, 0.0, 1.0),
+            ("AA", 0.35, 1.0, -2.0),
+            ("AH", 0.28, -2.0, -10.0),
         ],
     },
+    // Measured from the public-domain recording: a rise to about 725 Hz in a
+    // sixth of a second, a level hold with a wide-open mouth, rough and airy
+    // at first and then clear, then the voice cracks down to about 400 Hz.
     Noise {
         name: "wilhelm",
         about: "The famous film scream, in this voice",
         whisper: false,
-        press: 0.55,
-        rasp: 0.1,
+        press: 0.1,
+        rasp: 0.0,
         breath: 0.0,
-        lift: 0.5,
+        lift: 0.0,
+        anchor: 725.0,
+        strain: &[
+            [0.0, 0.9, 0.7, 0.9, -11.0],
+            [0.10, 1.0, 0.7, 0.9, -2.0],
+            [0.25, 1.0, 0.55, 0.8, 0.0],
+            [0.42, 1.0, 0.15, 0.45, -2.0],
+            [0.60, 0.6, 0.0, 0.3, 0.0],
+            [0.76, 0.1, 0.0, 0.2, -4.0],
+            [0.86, 0.1, 0.0, 0.2, -14.0],
+            [0.91, 0.0, 0.1, 0.15, -9.0],
+            [1.00, 0.0, 0.0, 0.1, -16.0],
+            [1.10, 0.0, 0.0, 0.1, -24.0],
+        ],
         steps: &[
-            ("AH", 0.09, 7.0, 10.0),
-            ("AA", 0.16, 11.0, 18.0),
-            ("AE", 0.20, 19.0, 17.0),
-            ("AW", 0.24, 16.0, 9.0),
-            ("UH", 0.17, 9.0, 3.0),
+            ("AA", 0.16, -4.0, -0.5),
+            ("AA", 0.27, -0.3, 0.0),
+            ("AA", 0.20, 0.0, 0.4),
+            ("AH", 0.24, 0.3, -1.4),
+            ("AH", 0.05, -2.0, -10.0),
+            ("AH", 0.20, -10.3, -12.8),
         ],
     },
 ];
@@ -240,7 +313,11 @@ pub fn render_noise(
     let mut plan = Plan::default();
     let shift = spread(1.5);
     let pace = 1.0 + spread(0.1);
-    let base = voice.speech_hz * (230.0 / voice.speech_hz).max(1.0).powf(noise.lift);
+    let base = if noise.anchor > 0.0 {
+        noise.anchor * (voice.speech_hz / 118.0).powf(0.4)
+    } else {
+        voice.speech_hz * (230.0 / voice.speech_hz).max(1.0).powf(noise.lift)
+    };
     let hz = |semitones: f64| {
         // Stay inside what the renderer accepts for any voice.
         (base * 2.0_f64.powf(semitones / 12.0)).clamp(20.0, 2000.0)
@@ -270,10 +347,22 @@ pub fn render_noise(
         start: 0.0,
         end: plan.duration,
     });
+    let own = if noise.anchor > 0.0 { 0.25 } else { 1.0 };
     let voice = Voice {
-        press: (voice.press + noise.press).clamp(-1.0, 1.0),
+        // Nobody screams slackly, so soft voices tense up and lose their breath.
+        press: (voice.press * own + noise.press).clamp(-1.0, 1.0),
         rasp: (voice.rasp + noise.rasp).clamp(0.0, 1.0),
-        breath: (voice.breath + noise.breath).clamp(0.0, 1.0),
+        breath: if noise.anchor > 0.0 {
+            0.25 + own * voice.breath
+        } else {
+            (voice.breath + noise.breath).clamp(0.0, 1.0)
+        },
+        // The larynx rises in a scream, which shortens the throat.
+        formant_scale: if noise.anchor > 0.0 {
+            (voice.formant_scale * 1.18).min(2.0)
+        } else {
+            voice.formant_scale
+        },
         seed: voice.seed ^ take.wrapping_mul(0x85eb_ca6b),
         ..voice
     };
@@ -282,12 +371,25 @@ pub fn render_noise(
     } else {
         SpeechDelivery::Normal
     };
-    render_with_delivery(
+    let length: f64 = noise.steps.iter().map(|step| step.1).sum();
+    let strain: Vec<_> = noise
+        .strain
+        .iter()
+        .map(|&[time, open, rasp, air, db]| Strain {
+            time: time * plan.duration / length,
+            open,
+            rasp,
+            air,
+            db,
+        })
+        .collect();
+    render_strained(
         RenderInput::Speech(&plan),
         voice,
         sample_rate,
         options,
         delivery,
+        &strain,
     )
 }
 

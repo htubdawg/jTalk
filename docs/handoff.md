@@ -35,10 +35,22 @@ wildlife merged in).
   phonetic dictionary, and asked for a Wilhelm scream in any voice.
   `Character::in_mood`, and `src/noises.rs`: each entry is phones plus a
   length and pitch movement. `lift` raises low voices toward a scream's
-  register (without it the ogre's Wilhelm peaked near 200 Hz). `wilhelm` is
-  shaped from general knowledge of the scream, not measured from a recording.
+  register (without it the ogre's Wilhelm peaked near 200 Hz). `wilhelm` was
+  first shaped from memory (see below for the measured version).
   In 40 character and mood pairs Whisper misheard a few words, mostly the ogre's.
-- Listening page "Character soundboard": **no verdict yet**.
+- Listening page "Character soundboard", first version: **User: "all a little
+  off", worst "sad (just weirdly slow)" and "scared (too smoothly fast)"; the
+  Wilhelm "wasn't quite it".** Evenly scaling a line's speed is the mistake.
+  Moods now use `Voice::unsteady` (rushes, hesitations, uneven tremble),
+  `droop` (phrases sink, trail off, longer pauses) and `emphasis` (stressed
+  against unstressed vowels).
+- **Wilhelm measured** from the public-domain recording the user uploaded
+  (not in the repo): 380 to 725 Hz in 0.16 s, held to 0.65 s, 670 Hz at 0.85 s,
+  then a crack to 400 Hz; F1 1200 falling to 750 Hz; harmonic-to-noise 2 dB
+  rising to 9. `Strain` in `synth.rs` varies jaw, rasp, air and level within a
+  noise. Still cleaner than the recording (7 to 13 dB) and weaker at its
+  fundamental and above 3 kHz. The other noises have no reference.
+- Listening page, second version: **no verdict yet**.
 - The user said **no** to clearer tricky words ("village", "Halt!") and
   **maybe later** to a character picker in the Windows app.
 

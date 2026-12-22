@@ -430,6 +430,51 @@ pub fn render_with_delivery(
     options: RenderOptions,
     delivery: SpeechDelivery,
 ) -> Result<Audio> {
+    render_strained(input, voice, sample_rate, options, delivery, &[])
+}
+
+/// How hard the throat works at one moment of a wordless sound. Values between
+/// moments are interpolated.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Strain {
+    pub time: f64,
+    /// Jaw opening beyond the vowel's own: 1 is as wide as a scream goes.
+    pub open: f64,
+    /// Added to the voice's rasp.
+    pub rasp: f64,
+    /// Rough air forced through the throat along with the voice.
+    pub air: f64,
+    pub db: f64,
+}
+
+fn strain_at(track: &[Strain], time: f64) -> Strain {
+    let next = track.partition_point(|s| s.time <= time);
+    match (next.checked_sub(1).map(|i| track[i]), track.get(next)) {
+        (Some(a), Some(b)) => {
+            let mix = (time - a.time) / (b.time - a.time);
+            Strain {
+                time,
+                open: lerp(a.open, b.open, mix),
+                rasp: lerp(a.rasp, b.rasp, mix),
+                air: lerp(a.air, b.air, mix),
+                db: lerp(a.db, b.db, mix),
+            }
+        }
+        (Some(only), None) => only,
+        (None, Some(only)) => *only,
+        (None, None) => Strain::default(),
+    }
+}
+
+/// Render with a strain track. An empty track changes nothing.
+pub(crate) fn render_strained(
+    input: RenderInput<'_>,
+    voice: Voice,
+    sample_rate: u32,
+    options: RenderOptions,
+    delivery: SpeechDelivery,
+    strain: &[Strain],
+) -> Result<Audio> {
     let (plan, singing, performance) = match input {
         RenderInput::Speech(plan) => (plan, false, None),
         RenderInput::Singing(plan) => (plan, true, None),
@@ -467,6 +512,7 @@ pub fn render_with_delivery(
         options,
         performance,
         delivery,
+        strain,
     )?;
     if options.oversample {
         let output_frames = (plan.duration * f64::from(sample_rate)).round() as usize;
@@ -587,6 +633,9 @@ const TRACT_GAIN: f64 = 0.02;
 const UNSTRESSED_SHOUT_EFFORT: f64 = 0.30;
 /// Level of aspiration noise (H and stop release) entering the vocal tract.
 const ASPIRATION: f64 = 1.8;
+/// Aspiration at full [`Strain::air`], set so that a Wilhelm scream has the
+/// harmonic-to-noise balance of the recording.
+const ROUGH_AIR: f64 = 30.0;
 /// Level of glottal breath noise at a Breath setting of 1.
 const BREATH_LEVEL: f64 = 4.2;
 
@@ -749,6 +798,7 @@ const DIALOGUE_FORMANT_SECONDS: f64 = 0.012;
 /// for 20% of voiced time against 6% in a natural voice; this brings it to 16%.
 const VOWEL_ARC: f64 = 0.4;
 
+#[expect(clippy::too_many_arguments)]
 fn render_voiced(
     plan: &Plan,
     voice: Voice,
@@ -757,6 +807,7 @@ fn render_voiced(
     options: RenderOptions,
     performance: Option<&Performance>,
     delivery: SpeechDelivery,
+    strain: &[Strain],
 ) -> Result<Vec<f32>> {
     let rate = f64::from(sample_rate);
     let frames = (plan.duration * rate).round() as usize;
@@ -1228,6 +1279,7 @@ fn render_voiced(
                 )
             };
 
+            let strained = strain_at(strain, time);
             let stress = if accent > 0.0 {
                 accent
                     * smooth(elapsed / 0.045_f64.min(duration * 0.36))
@@ -1337,13 +1389,18 @@ fn render_voiced(
                         shimmer += CYCLE_SHIMMER * random();
                     }
                     wander = 0.97 * wander + 0.3 * random();
-                    if voice.rasp > 0.0 {
+                    if strained.air > 0.0 {
+                        // Forced air also shakes the folds from cycle to cycle.
+                        period_jitter += 60.0 * strained.air * random();
+                    }
+                    let rasp = (voice.rasp + strained.rasp).min(1.0);
+                    if rasp > 0.0 {
                         // Rough voices alternate strong and weak cycles, which
                         // adds a growl an octave below the pitch.
                         weak_cycle = !weak_cycle;
                         let side = if weak_cycle { 1.0 } else { -1.0 };
-                        period_jitter += voice.rasp * (110.0 * side + 90.0 * random());
-                        shimmer *= 1.0 - voice.rasp * (0.3 + 0.3 * side + 0.15 * random());
+                        period_jitter += rasp * (110.0 * side + 90.0 * random());
+                        shimmer *= 1.0 - rasp * (0.3 + 0.3 * side + 0.15 * random());
                     }
                 }
 
@@ -1437,6 +1494,9 @@ fn render_voiced(
             if let Some(gesture) = release_aspiration_for_phone {
                 aspiration = gesture.level(time);
             }
+            if strained.air > 0.0 {
+                aspiration += ROUGH_AIR * strained.air * attack * release;
+            }
             // During B, the closed lips block the oral path. Carry a weak
             // low-frequency voicing bar through closure after voiced sounds.
             let oral_opening = if closed_voiced_stop {
@@ -1514,6 +1574,8 @@ fn render_voiced(
                     target = lerp(target, nasal.last[band], nasal_carry);
                 }
                 let shift = if band == 0 && whisper { 1.16 } else { 1.0 };
+                // A dropped jaw raises the first resonance most.
+                let shift = shift * (1.0 + [0.42, 0.2, 0.04][band] * strained.open);
                 let target = target * voice.formant_scale * shift;
                 *formant += phone_formant_follow[band] * (target - *formant);
             }
@@ -1724,6 +1786,9 @@ fn render_voiced(
                 // The breath behind the voice shakes with it.
                 let shake = 0.5 + 0.5 * (TAU * vibrato_phase).sin();
                 value *= 1.0 - 0.4 * voice.unsteady * tremble.min(1.5) * shake;
+            }
+            if strained.db != 0.0 {
+                value *= 10.0_f64.powf(strained.db / 20.0);
             }
             *sample = value as f32;
         }
