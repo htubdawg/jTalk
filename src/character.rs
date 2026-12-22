@@ -174,16 +174,19 @@ impl Character {
                 self.speed *= 1.14;
             }
             Mood::Angry => {
-                // Hammers the stressed words and drives down to the end.
-                v.speech_hz *= 1.04;
+                // Strikes each stressed word from above, spits out the small
+                // ones and stays loud to the last word.
+                v.speech_hz *= 1.05;
                 v.breath *= 0.8;
                 v.press += 0.15;
                 v.rasp *= 1.2;
-                v.melody *= 1.1;
                 v.emphasis = 1.0;
-                v.rise = -0.8;
-                v.punch = 1.7;
+                v.scoop = -0.9;
+                v.rise = -0.2;
+                v.punch = 1.8;
+                v.drawl *= 0.9;
                 v.gain *= 1.15;
+                self.speed *= 1.06;
             }
             Mood::Sad => {
                 // Little melody, and what there is sinks.
@@ -197,14 +200,16 @@ impl Character {
                 self.speed *= 0.95;
             }
             Mood::Cheerful => {
-                // Bounces from word to word and ends up.
-                v.speech_hz *= 1.05;
-                v.melody *= 1.45;
+                // Smiles, and scoops up into each stressed word.
+                v.speech_hz *= 1.07;
+                v.melody *= 1.3;
                 v.emphasis = 0.6;
-                v.rise = 0.45;
-                v.drawl *= 1.06;
-                v.punch = 1.3;
-                self.speed *= 1.1;
+                v.scoop = 0.9;
+                v.rise = 0.4;
+                v.smile = 1.0;
+                v.drawl *= 1.05;
+                v.punch = 1.2;
+                self.speed *= 1.09;
             }
         }
         v.press = v.press.clamp(-1.0, 1.0);

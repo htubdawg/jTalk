@@ -613,6 +613,8 @@ fn shape_delivery(plan: &mut Plan, voice: Voice, stress: &[Option<f64>]) -> Resu
         ("droop", voice.droop, 0.0..=1.0),
         ("emphasis", voice.emphasis, 0.0..=1.0),
         ("rise", voice.rise, -1.0..=1.0),
+        ("scoop", voice.scoop, -1.0..=1.0),
+        ("smile", voice.smile, 0.0..=1.0),
     ] {
         if !range.contains(&value) {
             return Err(invalid(format!(
@@ -727,7 +729,15 @@ fn reshape_timing(plan: &mut Plan, voice: Voice, stress: &[Option<f64>]) {
             semitones += voice.rise * (7.0 * along.powi(2) - 1.5);
             // Swing around the speaker's own pitch instead of raising it.
             semitones += voice.emphasis * if stress[i] == Some(1.0) { 2.2 } else { -2.0 };
+            if stress[i] == Some(1.0) {
+                let [from, to, ..] = times[i];
+                let within = ((target.time - from) / (to - from)).clamp(0.0, 1.0);
+                semitones += 3.5 * voice.scoop * (2.0 * within - 1.0);
+            }
             semitones += 12.0 * (target.hz / voice.speech_hz).log2();
+            if semitones < 0.0 {
+                semitones *= 1.0 - 0.6 * voice.smile;
+            }
             if voice.rise != 0.0 && semitones > HIGHEST_COMFORTABLE {
                 // Lively voices, such as the child's, would otherwise peak in
                 // a squeal and stop sounding like the same person.

@@ -74,6 +74,13 @@ wildlife merged in).
   a narrow range, angry hammers and falls, cheerful bounces and ends up, sad
   flattens and sinks. Acted speech tops out about 7 semitones above the
   speaking pitch: without that the child peaked at 550 Hz, near a squeal.
+  **User: "Sounding better now. Cheerful and Angry need some extra attention."**
+- Sixth version (cheerful and angry only; the rest is byte-identical): new
+  `scoop` (pitch movement inside stressed vowels: angry strikes and drops,
+  cheerful scoops up) and `smile` (F2 and F3 up, and dips between words 60%
+  shallower). `punch` also sharpens the tone on high syllables and no longer
+  fades low ones: angry's last word used to come out low and quiet. Averages
+  hid that; plot the pitch path with loudness before tuning a mood.
   **No verdict yet.**
 - The user said **no** to clearer tricky words ("village", "Halt!") and
   **maybe later** to a character picker in the Windows app.

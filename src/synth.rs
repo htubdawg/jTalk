@@ -46,6 +46,12 @@ pub struct Voice {
     /// How much louder high syllables are, as a multiple of the usual link
     /// between pitch and loudness. Dialogue only.
     pub punch: f64,
+    /// Pitch movement inside each stressed vowel: -1 strikes high and drops,
+    /// 1 scoops up. Dialogue only.
+    pub scoop: f64,
+    /// Spread lips, from 0 to 1, which brighten the vowels, and a melody that
+    /// stays light between stressed words. Dialogue only.
+    pub smile: f64,
 }
 
 /// The seed used before voices had their own.
@@ -72,6 +78,8 @@ impl Default for Voice {
             emphasis: 0.0,
             rise: 0.0,
             punch: 1.0,
+            scoop: 0.0,
+            smile: 0.0,
         }
     }
 }
@@ -277,6 +285,8 @@ fn validate(plan: &Plan, voice: Voice, rate: u32) -> Result<()> {
         ("emphasis", voice.emphasis, 0.0..=1.0),
         ("rise", voice.rise, -1.0..=1.0),
         ("punch", voice.punch, 0.0..=4.0),
+        ("scoop", voice.scoop, -1.0..=1.0),
+        ("smile", voice.smile, 0.0..=1.0),
     ] {
         if !range.contains(&value) {
             return Err(invalid(format!(
@@ -1448,6 +1458,14 @@ fn render_voiced(
                 // A high shelf lifts the source above about 1 kHz for presence.
                 source_low += presence_follow * (slope - source_low);
                 let high = slope - source_low;
+                let presence = if voice.punch > 1.0 && !singing {
+                    // A voice that leans on its high syllables also sharpens
+                    // there, and returns to its own tone between them.
+                    let effort = 12.0 * (smoothed_hz / voice.speech_hz).log2();
+                    presence * (1.0 + 0.22 * (voice.punch - 1.0) * effort.clamp(0.0, 8.0))
+                } else {
+                    presence
+                };
                 let mut source = slope + presence * (1.0 + 0.38 * stress) * high;
                 if shout {
                     // Flatten the spectral tilt of the vibration while it still
@@ -1584,6 +1602,11 @@ fn render_voiced(
                     target = lerp(target, nasal.last[band], nasal_carry);
                 }
                 let shift = if band == 0 && whisper { 1.16 } else { 1.0 };
+                let shift = if voice.smile > 0.0 && !singing {
+                    shift * (1.0 + [0.02, 0.07, 0.05][band] * voice.smile)
+                } else {
+                    shift
+                };
                 // A dropped jaw raises the first resonance most.
                 let shift = shift * (1.0 + [0.42, 0.2, 0.04][band] * strained.open);
                 let target = target * voice.formant_scale * shift;
@@ -1786,8 +1809,15 @@ fn render_voiced(
             if MELODY_LOUDNESS > 0.0 && !singing && !whisper && smoothed_hz > 0.0 {
                 // Louder when higher: pitch and loudness rise and fall together.
                 let semitones = 12.0 * (smoothed_hz / voice.speech_hz).log2();
-                value *= 10.0_f64
-                    .powf(MELODY_LOUDNESS * voice.punch * semitones.clamp(-12.0, 12.0) / 20.0);
+                // A punchy voice hits its high syllables without letting the
+                // low ones, such as a last word, fade away.
+                let link = if semitones < 0.0 && voice.punch > 1.0 {
+                    1.0 / voice.punch
+                } else {
+                    voice.punch
+                };
+                value *=
+                    10.0_f64.powf(MELODY_LOUDNESS * link * semitones.clamp(-12.0, 12.0) / 20.0);
             }
             if let Some(performance) = performance {
                 let db = performance.dynamic_db(time, &mut dynamic_index);
