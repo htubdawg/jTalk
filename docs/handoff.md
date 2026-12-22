@@ -8,10 +8,11 @@ and noises approved; jSword prep done).
 
 ## Start here
 
-**Next task: move the synth into jSword** (Step 1 on in
-[jsword-integration-plan.md](jsword-integration-plan.md)). The prep in this
-repository (Step 0) is done. jSword is another repository: check with the user
-before starting, and ask which of its branches is current.
+**Do not touch jSword.** The user said on 2026-12-22: "you don't touch jsword".
+Sessions here work on jTalk only: do not attach, read or change jSword, and do
+not offer to. The prep in this repository (Step 0 of the plan) is done, and the
+rest of the plan is reference for whoever does the jSword side. There is no
+next task here until the user gives one.
 
 1. Read "jSword prep: done" below, then
    [jsword-integration-plan.md](jsword-integration-plan.md).
@@ -68,9 +69,6 @@ Things to know:
   `cargo check --target x86_64-pc-windows-gnu --bin jtalk-desktop`.
 - `downloads/` holds builds from before the characters. The user said "maybe
   later", then "no", to a character picker in the Windows app.
-- jSword is a private repository. Attach it to the session (`add_repo`) only
-  when the work needs it, and ask which of its branches is current: it had
-  `claude-branch-one` to `-six` and several `gpt-branch-*`.
 
 ## Session 2026-12-22: character voices
 

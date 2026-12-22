@@ -1,7 +1,7 @@
 # Building jTalk into jSword: plan
 
-Status: resumed 2026-12-22. Nothing is in jSword yet. Step 0 is done; Step 1 is
-next. What the game calls is in [handoff.md](handoff.md), "jSword prep: done".
+Status: resumed 2026-12-22. Nothing is in jSword yet. Step 0 is done.
+Steps 1 on are not for jTalk sessions: the owner said not to touch jSword from here. What the game calls is in [handoff.md](handoff.md), "jSword prep: done".
 Timings in section 1 are from 2967cba, before characters and without
 oversampling; a character line takes two to five times as long.
 
