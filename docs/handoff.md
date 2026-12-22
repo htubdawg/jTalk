@@ -3,17 +3,65 @@
 Branch `claude-branch-one` (started from `gpt-branch-one`, 44334c4). Work only
 on this branch, **even when the session names another branch** (the user was
 angry when a session wrote to its own `claude/...` branch instead). Everything
-below is committed and pushed. Last updated 2026-12-21 (jSword integration plan,
-wildlife merged in).
+below is committed and pushed. Last updated 2026-12-22 (character voices, moods
+and noises approved; jSword prep is next).
 
 ## Start here
 
-0. Read "Session 2026-12-19/21: jSword" just below. The voice-tuning notes after
-   it are older and still hold.
-1. Read "Working with the user" and "Where things stand".
-2. A fresh container has none of the research files. Run the setup in
-   "Fresh container setup" before measuring anything.
-3. The learned speech melody is now the default ("Session 5f"). The user called the copied melody "really good" and the learned one with the glide "alright": the gap between them is the lead (see the ideas at the end of "Session 5d").
+**Next task: prepare the synth to go into jSword.** The user said on 2026-12-22:
+"the next thing we do is prep the synth to be put into jsword", which ends the
+earlier hold. Do Step 0 below, in this repository. Moving the code into jSword
+(Step 1 on) changes another repository: check with the user first.
+
+1. Read "Next: jSword prep" below, then
+   [jsword-integration-plan.md](jsword-integration-plan.md).
+2. Read "Working with the user".
+3. The voice work is approved. Leave how it sounds alone: every change in the
+   prep must keep renders byte-identical (check in "Next: jSword prep").
+4. The rest of this file is history for tuning by ear. A fresh container has
+   none of its research files; "Fresh container setup" is only needed to measure.
+
+## Next: jSword prep
+
+Step 0 of the plan, checked against the code on 2026-12-22:
+
+| Item | State |
+| --- | --- |
+| `Voice::seed` | Done |
+| Voices from people, moods (plan Step 3) | Done here: `Character::person(kind, seed)`, `Character::in_mood` |
+| Wordless sounds (the scream on down, plan Step 4) | Done: `render_noise(name, voice, take, rate, options)` |
+| Cargo features, so the game builds only `flate2` and `loqui-g2p` | **To do.** All eight dependencies are unconditional. `clap`, `serde`, `serde_json` and `tiny_http` serve the CLI and web UI; `roxmltree` and `zip` serve MusicXML; `windows-sys` serves the desktop app |
+| `jtalk::warm()` | **To do** |
+| `Pronunciations::parse(&str)` | **To do.** The parser is `load_overrides` in `main.rs`; move it to the library and have the CLI call it |
+| Game preset | **To do.** Characters already carry breath 0.73 or their own, and jitter 0, but the caller must still pass `character.speed` to the planner and `oversample: true` to the renderer. Forgetting either changes the approved voice, so add one call that takes a character and a line and returns `Audio` |
+| Tests with `--no-default-features`; same seed gives the same samples | **To do** (the second exists for characters and noises) |
+
+Things to know:
+
+- **Everything approved on the soundboard was rendered with `oversample: true`
+  at 48 kHz.** `take` 0 is the noise the user heard; other takes vary it.
+- Renders are peak-normalised to `Voice::gain`; angry sets it 15% up and sad
+  30% down. The soundboard also matched loudness per clip, so in the game a
+  noise and a line may differ in level. Not checked.
+- `PersonKind` is man, woman, child or elder. jSword's `docs/VILLAGERS.md`
+  has ages, sexes and states; mapping them belongs in jSword. `for_state`'s
+  "mourning" is `Mood::Sad`.
+- Render times in the plan predate characters. Measure again, a character line
+  with oversampling included, before promising a budget.
+- **Byte-identity check:** build the current commit, copy `target/release/jtalk`
+  aside, then `cmp` its WAVs with the new build's: default, `--breath 0.73
+  --jitter 0 --oversample`, shout, whisper, `--expressive`, `sing
+  examples/stay-with-me.musicxml`, each `--character` with each `--mood`, and
+  each `noise`.
+- `cargo test --release` has 17 library and 33 workflow tests (about 30 s,
+  nearly all wildlife). `cargo clippy --release --all-targets` is clean. The
+  Windows app type-checks with
+  `cargo check --target x86_64-pc-windows-gnu --bin jtalk-desktop`.
+- `downloads/` holds builds from before the characters. The user said "maybe
+  later", then "no", to a character picker in the Windows app.
+- jSword is a private repository. Attach it to the session (`add_repo`) only
+  when the work needs it, and ask which of its branches is current: it had
+  `claude-branch-one` to `-six` and several `gpt-branch-*`.
 
 ## Session 2026-12-22: character voices
 
@@ -87,6 +135,14 @@ wildlife merged in).
   shallower dips. Speaker-model likeness to calm went 0.90 to 0.95, so that
   model does catch this kind of error. **User: "pretty good".** The moods are
   settled; do not retune them unless the user asks.
+- Approved pages: [lineup](https://claude.ai/artifact/H4XKw9zzn6em1QJdxK7HSQ),
+  [soundboard](https://claude.ai/artifact/EH56E6x5fN2Zy1QN2p6Qy7) (private). Its scripts
+  are in `tools/score/characters/`, run from the repo root with
+  `/opt/jtalk-score/bin/python -I`: `render.py`, `pack.py`, `hear.py` (Whisper),
+  `delivery.py` (are moods distinct), `tone.py` and `speaker.py` (is it still
+  the same person) and `plot.py`. They need `praat-parselmouth`,
+  `kaldi-native-fbank` and, for `speaker.py`, `voxceleb_resnet34_LM.onnx` from
+  Hugging Face `Wespeaker/wespeaker-voxceleb-resnet34-LM`.
 - The user said **no** to clearer tricky words ("village", "Halt!") and
   **maybe later** to a character picker in the Windows app.
 
@@ -101,8 +157,8 @@ wildlife merged in).
 - **The plan:** [jsword-integration-plan.md](jsword-integration-plan.md). jTalk
   goes into jSword's workspace as a `jtalk/` member crate (git subtree), linked
   as a library, rendered on Bevy's background threads. No server, no separate
-  process. **On hold: the user said to look into it more "after jSword catches
-  up."** When resumed, start at its Step 0 (feature-gate the CLI, server,
+  process. The user put it on hold on 12-19 and **resumed it on
+  12-22** (see "Next: jSword prep"). Its Step 0 was (feature-gate the CLI, server,
   desktop app and MusicXML; `Voice::seed` in place of the fixed noise seed
   `0x82a2_b175` in `synth.rs`; `warm()`; `Pronunciations::parse`; a game preset).
 - **Measured** (release, one core of this 4-core container, not the user's PC):

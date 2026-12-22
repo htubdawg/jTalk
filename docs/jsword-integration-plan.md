@@ -1,6 +1,10 @@
 # Building jTalk into jSword: plan
 
-Status: plan only (2026-12-19), nothing built. Measured on this branch at 2967cba.
+Status: resumed 2026-12-22. Nothing is in jSword yet. In jTalk, voice seeds,
+voices from people, moods and wordless sounds are built and approved by the
+owner; the rest of Step 0 is next. What is done and left is in
+[handoff.md](handoff.md), "Next: jSword prep". Timings below are from
+2967cba, before characters.
 
 jSword (`htubdawg/jSword`, read from `claude-branch-five` and checked against
 branches three, four and six) already plans for jTalk. In `docs/VILLAGERS.md`
@@ -120,6 +124,9 @@ repository. The rest are in jSword.
 
 ### Step 3: voices from people (jSword)
 
+Most of this now exists in jTalk as `Character::person` and
+`Character::in_mood`; jSword only maps its ages, sexes and states onto them.
+
 - `voice::for_person(seed, age, sex) -> jtalk::Voice` sets pitch and formant
   scale by age and sex, a little breath, jitter and speed from the seed, and
   `Voice::seed` from the seed. It is a pure function, tested to give the same
@@ -130,7 +137,7 @@ repository. The rest are in jSword.
 
 ### Step 4: the first sounds in play (jSword)
 
-1. **A scream on down** (PLAN.md): a short scream from the ragdoll's head
+1. **A scream on down** (PLAN.md; jTalk's `render_noise("scream", …)`): a short scream from the ragdoll's head
    on the killing cut, its pitch from the fighter's seed. This is the
    smallest piece that ships, and the owner hears it in every fight.
 2. **Villager barks:** a greeting as you pass and "Put that away" at a drawn

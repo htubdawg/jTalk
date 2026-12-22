@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Character soundboard</title>
+<meta name="claude:search" content="A soundboard for a speech synthesizer's character voices. Pick one of eight fantasy characters, then play a line in five moods or a wordless sound such as a laugh, sob, scream or a Wilhelm-style scream, with the original recording to compare. Flat coloured figures on a teal wall. Also: NPC emotes, mood samples, voice sample page.">
+<link href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@700&family=Grenze:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#8fd0c4,#0d3238);--ink:light-dark(#2a1238,#e9f6ee);--floor:light-dark(#c4472b,#c4472b);--btn:light-dark(#2a1238,#e9f6ee);--btnink:light-dark(#eefaf5,#0d3238)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.45 Grenze,Georgia,serif}
+header,main>*{max-width:1100px;margin-inline:auto;padding-inline:16px}
+header{padding-top:28px}
+h1,h2{font-family:"Grenze Gotisch",Grenze,serif;line-height:1.05;margin:0}
+h1{font-size:clamp(38px,7vw,52px)}h2{font-size:30px;margin-top:30px}
+p{margin:8px 0 0;max-width:62ch}
+button{font:600 18px Grenze,Georgia,serif;min-height:48px;border-radius:8px;border:2px solid var(--btn);background:none;color:var(--ink);cursor:pointer;padding:6px 10px}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.go{background:var(--btn);color:var(--btnink)}
+.go.on,.wil.on{outline:4px solid var(--floor);outline-offset:2px}
+.wil{background:var(--floor);border-color:var(--floor);color:#fff}
+#cast{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:12px 6px;padding-top:16px}
+#cast button{border:0;border-radius:0;border-bottom:10px solid transparent;padding:0;font-size:16px;opacity:.6}
+#cast [aria-pressed=true]{border-color:var(--floor);opacity:1}
+#cast svg{display:block;width:100%;height:150px}
+.on2 svg{animation:b .4s ease-in-out infinite alternate}
+@keyframes b{to{transform:translateY(-7px)}}
+@media(prefers-reduced-motion:reduce){.on2 svg{animation:none}}
+.grid{display:grid;gap:10px;padding-top:12px}
+#moods{grid-template-columns:repeat(5,minmax(0,1fr))}#noises{grid-template-columns:repeat(4,minmax(0,1fr))}
+#all{margin-top:30px;padding-bottom:48px}
+@media(max-width:640px){#cast{grid-template-columns:repeat(4,minmax(0,1fr))}#moods,#noises{grid-template-columns:repeat(2,minmax(0,1fr))}#cast svg{height:120px}}
+</style></head><body>
+<header><h1 id="t">Ogre soundboard</h1><p>Pick a character, then tap a mood or a noise.</p></header>
+<main><div id="cast"></div>
+<h2>Moods</h2><p>“I saw them on the road. They are coming here tonight.”</p>
+<div id="moods" class="grid"></div><p><button id="m" class="wil" type="button">All five moods in a row</button></p>
+<h2>Noises</h2><div id="noises" class="grid"></div>
+<div id="all"><h2>One each</h2><p>Everyone in the lineup, one after another, and the original recording to compare with.</p><p><button id="w" class="wil" type="button">Eight Wilhelms in a row</button> <button id="r" class="go" type="button">The real one</button></p></div></main>
+<script>
+{
+const C=[
+['guard','Guard','Clipped, tense and flat','Stop right there. Nobody goes in after dark.',150,58,'#1f4e79','<path d="M-22 -8a22 24 0 0 1 44 0v6h-44z" fill="#8a97a6"/><path d="M48 60V-46l5-14 5 14V60z" fill="#5b3a1e"/>'],
+['innkeeper','Innkeeper','Warm, big and singsong','Come in, come in! There is hot soup on the fire.',150,88,'#7a2e1d','<path d="M-24 52h48v60h-48z" fill="#fff1d0"/><path d="M-13 8q13 12 26 0v-5h-26z" fill="#4b2412"/>'],
+['ogre','Ogre','Huge, slow and gravelly','You are very small. I am very hungry.',182,112,'#4b6b2f','<path d="M-14 10l5-11 5 11zM4 10l5-11 5 11z" fill="#fff4d6"/>'],
+['grandmother','Grandmother','Thin, shaky and unhurried','I remember this town before the war, my dear.',122,56,'#6b4a86','<circle cy="-30" r="12" fill="#e9e4ee"/><path d="M-22 -4a22 22 0 0 1 44 0q-22 -16 -44 0z" fill="#e9e4ee"/>'],
+['merchant','Merchant','Quick, nasal and eager','Fresh fish! Two coins, my friend. Only two coins.',146,62,'#0f6b6b','<path d="M-30 -14h60l-12-6q-18 -24 -36 0z" fill="#c4472b"/>'],
+['priestess','Priestess','Soft, airy and calm','Be still. The river will carry your sorrow away.',154,54,'#f7f1e6','<path d="M-25 26v-28a25 27 0 0 1 50 0v28q-6 -34 -25 -34t-25 34z" fill="#3b6fb0"/>'],
+['child','Child','Small, bright and bouncy','I found a puppy! Can we keep it?',94,42,'#d6336c','<path d="M-22 -3a22 23 0 0 1 44 0q-20 -12 -44 0z" fill="#4b2412"/>'],
+['goblin','Goblin','Tiny, scratchy and sly','Shiny, shiny coins! Give them to me!',88,48,'#3a2a55','<path d="M-19 -2l-28-14 24 26zM19 -2l28-14-24 26z" fill="#7fa53a"/>']];
+const skin={ogre:'#93ad5a',goblin:'#7fa53a'};
+const fig=([id,,,,h,w,c,x])=>`<svg viewBox="-80 0 160 200" preserveAspectRatio="xMidYMax meet" aria-hidden="true"><g transform="translate(0 ${200-h+26})"><path d="M${-w/2} ${h-26}V62q0-34 ${w/2}-36 ${w/2} 2 ${w/2} 36V${h-26}z" fill="${c}"/><circle r="22" cy="2" fill="${skin[id]||'#d99a6c'}"/>${x}<circle cx="-7" cy="0" r="2.6" fill="#1b0d26"/><circle cx="7" cy="0" r="2.6" fill="#1b0d26"/></g></svg>`;
+
+const T=/*T*/;
+const N=/*N*/;
+const $=i=>document.getElementById(i),cap=s=>s[0].toUpperCase()+s.slice(1);
+$('cast').innerHTML=C.map(c=>`<button type="button" data-who="${c[0]}" aria-pressed="false">${fig(c)}${c[1]}</button>`).join('');
+$('moods').innerHTML=['calm','afraid','angry','sad','cheerful'].map(m=>`<button class="go" type="button" data-k="${m}">${cap(m)}</button>`).join('');
+$('noises').innerHTML=N.map(([n,d])=>`<button class="${n==='wilhelm'?'wil':'go'}" type="button" data-k="${n}" title="${d}">${n==='wilhelm'?'Wilhelm scream':cap(n)}</button>`).join('');
+const a=new Audio(),pack={};let who='ogre',queue=[],turn=0;
+// Each character is one WAV; cut the wanted clip out and give it its own header.
+const load=c=>pack[c]??=fetch(`audio/${c}.wav`).then(r=>r.arrayBuffer()).catch(e=>{delete pack[c];throw e});
+const clip=async(c,k)=>{const b=await load(c),[at,n]=T[c][k],h=b.slice(0,44),v=new DataView(h);v.setUint32(4,36+n*2,true);v.setUint32(40,n*2,true);
+ return URL.createObjectURL(new Blob([h,b.slice(44+at*2,44+(at+n)*2)],{type:'audio/wav'}))};
+const pick=c=>{who=c;$('t').textContent=C.find(x=>x[0]===c)[1]+' soundboard';document.querySelectorAll('[data-who]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.who===c));load(c).catch(()=>{})};
+const clear=()=>document.querySelectorAll('.on,.on2').forEach(e=>e.classList.remove('on','on2'));
+const play=async k=>{const me=++turn;clear();document.querySelector(`[data-k="${k}"]`).classList.add('on');document.querySelector(`[data-who="${who}"]`).classList.add('on2');
+ try{const u=await clip(who,k);if(me!==turn)return URL.revokeObjectURL(u);if(a.src.startsWith('blob:'))URL.revokeObjectURL(a.src);a.src=u;await a.play()}catch{if(me===turn)clear()}};
+const next=()=>{if(!queue.length)return;const [c,k]=queue.shift();pick(c);play(k)};
+a.addEventListener('ended',()=>{clear();setTimeout(next,250)});
+document.querySelector('main').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.id==='r'){queue=[];turn++;clear();b.classList.add('on');a.src='audio/real.wav';a.play().catch(()=>{});return}
+ if(b.id==='m'){queue=['calm','afraid','angry','sad','cheerful'].map(k=>[who,k]);return next()}
+ if(b.id==='w'){queue=C.map(c=>[c[0],'wilhelm']);C.forEach(c=>load(c[0]).catch(()=>{}));return next()}
+ queue=[];if(b.dataset.who)pick(b.dataset.who);else play(b.dataset.k)});
+pick('ogre');
+}
+</script></body></html>
