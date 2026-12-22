@@ -5,6 +5,7 @@ mod decimate;
 mod english;
 mod guessing;
 mod musicxml;
+mod noises;
 mod performance;
 mod prosody;
 mod synth;
@@ -12,12 +13,13 @@ mod timing;
 mod timing_coefficients;
 pub mod wildlife;
 
-pub use character::{Character, PersonKind};
+pub use character::{Character, Mood, PersonKind};
 pub use english::{
     Pronunciations, SpeechPlanOptions, plan_expressive_speech, plan_speech,
     plan_speech_with_options, plan_speech_with_prosody, pronounce,
 };
 pub use musicxml::{SongLine, SongOptions, plan_expressive_song, plan_song, song_lines};
+pub use noises::{noises, render_noise};
 pub use performance::Performance;
 pub use prosody::SpeechProsody;
 pub use synth::{

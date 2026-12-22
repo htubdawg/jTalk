@@ -19,6 +19,15 @@ pub enum PersonKind {
     Elder,
 }
 
+/// How a character feels while speaking.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Mood {
+    Afraid,
+    Angry,
+    Sad,
+    Cheerful,
+}
+
 /// The dialogue voice settled on in listening tests, before any character.
 fn base(speech_hz: f64, formant_scale: f64) -> Voice {
     Voice {
@@ -146,6 +155,58 @@ impl Character {
         ]
     }
 
+    /// The same person in a mood. Changes are relative, so a character stays
+    /// recognisable.
+    pub fn in_mood(mut self, mood: Mood) -> Self {
+        let v = &mut self.voice;
+        match mood {
+            Mood::Afraid => {
+                v.speech_hz *= 1.22;
+                v.vibrato_cents = v.vibrato_cents.max(20.0) + 40.0;
+                v.vibrato_hz = 9.0;
+                v.breath += 0.2;
+                v.press += 0.15;
+                v.melody *= 1.2;
+                v.drawl *= 0.88;
+                self.speed *= 1.18;
+            }
+            Mood::Angry => {
+                v.speech_hz *= 1.1;
+                v.breath *= 0.4;
+                v.press += 0.6;
+                v.rasp += 0.22;
+                v.melody *= 1.4;
+                v.drawl *= 0.92;
+                v.gain *= 1.15;
+                self.speed *= 1.06;
+            }
+            Mood::Sad => {
+                v.speech_hz *= 0.9;
+                v.breath += 0.25;
+                v.press -= 0.6;
+                v.melody *= 0.5;
+                v.drawl *= 1.2;
+                v.gain *= 0.7;
+                self.speed *= 0.84;
+            }
+            Mood::Cheerful => {
+                v.speech_hz *= 1.13;
+                // A smile shortens the mouth.
+                v.formant_scale *= 1.03;
+                v.press += 0.1;
+                v.melody *= 1.5;
+                v.drawl *= 1.05;
+                self.speed *= 1.07;
+            }
+        }
+        v.breath = v.breath.clamp(0.0, 1.0);
+        v.press = v.press.clamp(-1.0, 1.0);
+        v.rasp = v.rasp.clamp(0.0, 1.0);
+        v.melody = v.melody.clamp(0.0, 2.0);
+        v.drawl = v.drawl.clamp(0.5, 2.0);
+        self
+    }
+
     pub fn named(name: &str) -> Option<Self> {
         Self::cast().into_iter().find(|c| c.name == name)
     }
@@ -232,6 +293,16 @@ mod tests {
                 let samples = say(&one);
                 assert!(samples == say(&Character::person(kind, seed)));
                 assert!(samples != say(&Character::person(kind, seed + 1)));
+            }
+        }
+    }
+
+    #[test]
+    fn moods_change_every_character() {
+        for character in Character::cast() {
+            let calm = say(&character);
+            for mood in [Mood::Afraid, Mood::Angry, Mood::Sad, Mood::Cheerful] {
+                assert!(say(&character.clone().in_mood(mood)) != calm, "{mood:?}");
             }
         }
     }

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use jtalk::{
-    Character, PersonKind, Pronunciations, RenderInput, RenderOptions, Result, SongOptions,
+    Character, Mood, PersonKind, Pronunciations, RenderInput, RenderOptions, Result, SongOptions,
     SpeechArticulation, SpeechDelivery, SpeechPlanOptions, SpeechProsody, SpeechTiming, Voice,
     plan_expressive_song, plan_expressive_speech, plan_song, plan_speech_with_options,
     render_with_delivery, render_with_options, wildlife, write_wav,
@@ -28,6 +28,19 @@ enum Command {
     Serve {
         #[arg(long, default_value = "127.0.0.1:8787")]
         bind: SocketAddr,
+    },
+    /// Make a wordless sound, such as a laugh or scream, in any voice.
+    Noise {
+        /// Name from `jtalk noise --list`.
+        name: Option<String>,
+        /// Variation: 0 is the plain version.
+        #[arg(long, default_value_t = 0)]
+        take: u32,
+        #[arg(long)]
+        list: bool,
+        /// Render internally at twice the WAV sample rate.
+        #[arg(long)]
+        oversample: bool,
     },
     /// List the ready-made characters for `speak --character`.
     Characters,
@@ -131,6 +144,14 @@ enum DeliveryMode {
 }
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
+enum MoodMode {
+    Afraid,
+    Angry,
+    Sad,
+    Cheerful,
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
 enum Preset {
     Default,
     Robot,
@@ -148,6 +169,9 @@ struct Output {
     /// Ready-made character, or man, woman, child or elder with --voice-seed.
     #[arg(long, global = true, conflicts_with = "preset")]
     character: Option<String>,
+    /// How the voice feels.
+    #[arg(long, global = true, value_enum)]
+    mood: Option<MoodMode>,
     /// Seed for a generated person, and for the noise in any voice.
     #[arg(long, global = true)]
     voice_seed: Option<u32>,
@@ -228,16 +252,27 @@ fn load_overrides(path: Option<&Path>) -> Result<Pronunciations> {
 
 fn run(cli: Cli) -> Result<()> {
     let settings = cli.output;
-    let character = settings
-        .character
-        .as_deref()
-        .map(|name| find_character(name, settings.voice_seed))
-        .transpose()?;
-    let preset = match (&character, settings.preset) {
-        (Some(character), _) => character.voice,
-        (None, Some(Preset::Robot)) => Voice::robot(),
-        (None, _) => Voice::default(),
+    let mut speaker = match (settings.character.as_deref(), settings.preset) {
+        (Some(name), _) => find_character(name, settings.voice_seed)?,
+        (None, preset) => Character {
+            name: "default".into(),
+            about: String::new(),
+            voice: match preset {
+                Some(Preset::Robot) => Voice::robot(),
+                _ => Voice::default(),
+            },
+            speed: 1.0,
+        },
     };
+    if let Some(mood) = settings.mood {
+        speaker = speaker.in_mood(match mood {
+            MoodMode::Afraid => Mood::Afraid,
+            MoodMode::Angry => Mood::Angry,
+            MoodMode::Sad => Mood::Sad,
+            MoodMode::Cheerful => Mood::Cheerful,
+        });
+    }
+    let preset = speaker.voice;
     let voice = Voice {
         speech_hz: settings.pitch.unwrap_or(preset.speech_hz),
         formant_scale: settings.formant_scale.unwrap_or(preset.formant_scale),
@@ -288,6 +323,27 @@ fn run(cli: Cli) -> Result<()> {
             };
             wildlife::render_call(&kind, &sound, options, settings.sample_rate)?.audio
         }
+        Command::Noise {
+            name,
+            take,
+            list,
+            oversample,
+        } => {
+            if list {
+                for (name, about) in jtalk::noises() {
+                    println!("{name}  {about}");
+                }
+                return Ok(());
+            }
+            let Some(name) = name else {
+                return Err("give a sound name, or --list".into());
+            };
+            let options = RenderOptions {
+                oversample,
+                ..RenderOptions::default()
+            };
+            jtalk::render_noise(&name, voice, take, settings.sample_rate, options)?
+        }
         Command::Characters => {
             for character in Character::cast() {
                 println!("{}  {}", character.name, character.about);
@@ -332,7 +388,7 @@ fn run(cli: Cli) -> Result<()> {
                 ArticulationMode::Connected => SpeechArticulation::Connected,
             };
             let options = SpeechPlanOptions {
-                speed: speed.unwrap_or(character.as_ref().map_or(1.0, |c| c.speed)),
+                speed: speed.unwrap_or(speaker.speed),
                 prosody,
                 timing,
             };

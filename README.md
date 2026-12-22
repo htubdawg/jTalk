@@ -105,6 +105,15 @@ Any voice also takes `--press` (vocal tension), `--rasp`, `--nasality`,
 (its own breath noise). These override a character's own settings. In Rust, use
 `Character::named` or `Character::person`, and pass its `speed` to the planner.
 
+Add `--mood afraid`, `angry`, `sad` or `cheerful` to any voice.
+`jtalk noise --list` shows the wordless sounds, such as laughs, grunts and
+screams. Any voice can make them, and `--take` gives variations.
+
+```sh
+jtalk speak "They are coming." --character guard --mood afraid -o guard.wav
+jtalk noise wilhelm --character ogre --take 2 -o scream.wav
+```
+
 ## Prepare a vocal score
 
 1. Enter a single vocal melody with lyrics attached to its notes in MuseScore

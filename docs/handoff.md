@@ -30,8 +30,17 @@ wildlife merged in).
   still fail, mostly in the default voice too ("village", "Halt! Put that sword
   away"). Large throats with high pitch break down (13 of 19 words wrong at
   scale 0.75, 270 Hz), so `person` ties pitch to throat size.
-- Listening page "Character voice lineup": **no verdict yet**. The cast is
-  not approved by ear.
+- Listening page "Character voice lineup": **User: "hey thats really good".**
+- **Moods and noises.** The user said yes to moods, asked for noises to be a
+  phonetic dictionary, and asked for a Wilhelm scream in any voice.
+  `Character::in_mood`, and `src/noises.rs`: each entry is phones plus a
+  length and pitch movement. `lift` raises low voices toward a scream's
+  register (without it the ogre's Wilhelm peaked near 200 Hz). `wilhelm` is
+  shaped from general knowledge of the scream, not measured from a recording.
+  In 40 character and mood pairs Whisper misheard a few words, mostly the ogre's.
+- Listening page "Character soundboard": **no verdict yet**.
+- The user said **no** to clearer tricky words ("village", "Halt!") and
+  **maybe later** to a character picker in the Windows app.
 
 ## Session 2026-12-19/21: jSword
 
