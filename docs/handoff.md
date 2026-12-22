@@ -72,8 +72,8 @@ Things to know:
 
 ## Session 2026-12-22: crocodile
 
-The user asked for nine crocodile sounds from a table. Done, not yet heard:
-see "Crocodile" in [wildlife-status.md](wildlife-status.md).
+The user asked for nine crocodile sounds from a table. Done and
+approved ("sounds good"); a jSword agent will collect the files. See "Crocodile" in [wildlife-status.md](wildlife-status.md).
 
 ## Session 2026-12-22: character voices
 
