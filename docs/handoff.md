@@ -81,7 +81,11 @@ wildlife merged in).
   shallower). `punch` also sharpens the tone on high syllables and no longer
   fades low ones: angry's last word used to come out low and quiet. Averages
   hid that; plot the pitch path with loudness before tuning a mood.
-  **No verdict yet.**
+  **User: "cheerful sounds like a different person now".** (No word on angry.)
+- Seventh version (cheerful only): `smile` is gone; raising the vowel formants
+  or the base pitch changes who is speaking. `lightness` keeps only its
+  shallower dips. Speaker-model likeness to calm went 0.90 to 0.95, so that
+  model does catch this kind of error. **No verdict yet.**
 - The user said **no** to clearer tricky words ("village", "Halt!") and
   **maybe later** to a character picker in the Windows app.
 

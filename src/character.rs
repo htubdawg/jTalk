@@ -200,16 +200,16 @@ impl Character {
                 self.speed *= 0.95;
             }
             Mood::Cheerful => {
-                // Smiles, and scoops up into each stressed word.
-                v.speech_hz *= 1.07;
-                v.melody *= 1.3;
-                v.emphasis = 0.6;
-                v.scoop = 0.9;
-                v.rise = 0.4;
-                v.smile = 1.0;
+                // Scoops up into each stressed word and stays light between.
+                // The base pitch and vowels stay put: raising them, even for
+                // a smile, sounded like somebody else.
+                v.melody *= 1.4;
+                v.emphasis = 0.95;
+                v.scoop = 1.0;
+                v.rise = 0.55;
+                v.lightness = 0.5;
                 v.drawl *= 1.05;
-                v.punch = 1.2;
-                self.speed *= 1.09;
+                self.speed *= 1.13;
             }
         }
         v.press = v.press.clamp(-1.0, 1.0);

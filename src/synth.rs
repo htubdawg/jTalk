@@ -49,9 +49,9 @@ pub struct Voice {
     /// Pitch movement inside each stressed vowel: -1 strikes high and drops,
     /// 1 scoops up. Dialogue only.
     pub scoop: f64,
-    /// Spread lips, from 0 to 1, which brighten the vowels, and a melody that
-    /// stays light between stressed words. Dialogue only.
-    pub smile: f64,
+    /// How far the melody stays up between stressed words, from 0 to 1.
+    /// Dialogue only.
+    pub lightness: f64,
 }
 
 /// The seed used before voices had their own.
@@ -79,7 +79,7 @@ impl Default for Voice {
             rise: 0.0,
             punch: 1.0,
             scoop: 0.0,
-            smile: 0.0,
+            lightness: 0.0,
         }
     }
 }
@@ -286,7 +286,7 @@ fn validate(plan: &Plan, voice: Voice, rate: u32) -> Result<()> {
         ("rise", voice.rise, -1.0..=1.0),
         ("punch", voice.punch, 0.0..=4.0),
         ("scoop", voice.scoop, -1.0..=1.0),
-        ("smile", voice.smile, 0.0..=1.0),
+        ("lightness", voice.lightness, 0.0..=1.0),
     ] {
         if !range.contains(&value) {
             return Err(invalid(format!(
@@ -1602,11 +1602,6 @@ fn render_voiced(
                     target = lerp(target, nasal.last[band], nasal_carry);
                 }
                 let shift = if band == 0 && whisper { 1.16 } else { 1.0 };
-                let shift = if voice.smile > 0.0 && !singing {
-                    shift * (1.0 + [0.02, 0.07, 0.05][band] * voice.smile)
-                } else {
-                    shift
-                };
                 // A dropped jaw raises the first resonance most.
                 let shift = shift * (1.0 + [0.42, 0.2, 0.04][band] * strained.open);
                 let target = target * voice.formant_scale * shift;

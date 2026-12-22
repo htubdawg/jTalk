@@ -614,7 +614,7 @@ fn shape_delivery(plan: &mut Plan, voice: Voice, stress: &[Option<f64>]) -> Resu
         ("emphasis", voice.emphasis, 0.0..=1.0),
         ("rise", voice.rise, -1.0..=1.0),
         ("scoop", voice.scoop, -1.0..=1.0),
-        ("smile", voice.smile, 0.0..=1.0),
+        ("lightness", voice.lightness, 0.0..=1.0),
     ] {
         if !range.contains(&value) {
             return Err(invalid(format!(
@@ -736,7 +736,7 @@ fn reshape_timing(plan: &mut Plan, voice: Voice, stress: &[Option<f64>]) {
             }
             semitones += 12.0 * (target.hz / voice.speech_hz).log2();
             if semitones < 0.0 {
-                semitones *= 1.0 - 0.6 * voice.smile;
+                semitones *= 1.0 - 0.6 * voice.lightness;
             }
             if voice.rise != 0.0 && semitones > HIGHEST_COMFORTABLE {
                 // Lively voices, such as the child's, would otherwise peak in
