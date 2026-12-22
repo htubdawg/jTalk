@@ -287,6 +287,7 @@ fn run(cli: Cli) -> Result<()> {
         nasality: settings.nasality.unwrap_or(preset.nasality),
         melody: settings.melody.unwrap_or(preset.melody),
         drawl: settings.drawl.unwrap_or(preset.drawl),
+        ..preset
     };
     let pronunciations = load_overrides(settings.pronunciations.as_deref())?;
     let audio = match cli.command {

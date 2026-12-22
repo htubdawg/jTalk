@@ -533,6 +533,7 @@ fn plan_dialogue(
     let mut plan = Plan::default();
     let mut durations = Vec::new();
     let mut accents = Vec::new();
+    let mut stress = Vec::new();
     let mut start = 0;
     let mut follows_continuation = false;
     for (end, punctuation) in text.char_indices().chain([(text.len(), '\0')]) {
@@ -558,6 +559,12 @@ fn plan_dialogue(
                 options.speed,
                 options.prosody,
             );
+            for (word, sounds) in &phrase {
+                let function = is_function_word(word, phrase.len());
+                stress.extend(sounds.iter().map(|sound| {
+                    is_vowel(sound.symbol).then(|| f64::from(sound.stress == 1 && !function))
+                }));
+            }
             if options.timing == SpeechTiming::Contextual {
                 append_durations(&phrase, &mut durations);
             }
@@ -586,7 +593,7 @@ fn plan_dialogue(
     if options.timing == SpeechTiming::Contextual {
         retime_plan(&mut plan, &durations, options.speed);
     }
-    shape_delivery(&mut plan, voice)?;
+    shape_delivery(&mut plan, voice, &stress)?;
     Ok(Performance {
         plan,
         accents,
@@ -595,28 +602,132 @@ fn plan_dialogue(
     })
 }
 
-/// Apply a voice's own rhythm and melody range to the planned line.
-fn shape_delivery(plan: &mut Plan, voice: Voice) -> Result<()> {
-    if !(0.0..=2.0).contains(&voice.melody) {
-        return Err(invalid("melody must be between 0 and 2"));
-    }
-    if !(0.5..=2.0).contains(&voice.drawl) {
-        return Err(invalid("drawl must be between 0.5 and 2"));
-    }
-    if voice.drawl != 1.0 {
-        let durations: Vec<_> = plan
-            .phones
-            .iter()
-            .map(|phone| is_vowel(&phone.symbol).then_some((phone.end - phone.start) * voice.drawl))
-            .collect();
-        retime_plan(plan, &durations, 1.0);
+/// Apply a voice's own rhythm and melody range to the planned line. `stress`
+/// holds each phone's stress: 1 for a stressed vowel, 0 for other vowels and
+/// `None` for consonants.
+fn shape_delivery(plan: &mut Plan, voice: Voice, stress: &[Option<f64>]) -> Result<()> {
+    for (name, value, range) in [
+        ("melody", voice.melody, 0.0..=2.0),
+        ("drawl", voice.drawl, 0.5..=2.0),
+        ("unsteady", voice.unsteady, 0.0..=1.0),
+        ("droop", voice.droop, 0.0..=1.0),
+        ("emphasis", voice.emphasis, 0.0..=1.0),
+    ] {
+        if !range.contains(&value) {
+            return Err(invalid(format!(
+                "{name} must be between {} and {}",
+                range.start(),
+                range.end()
+            )));
+        }
     }
     if voice.melody != 1.0 {
         for target in &mut plan.pitch {
             target.hz = voice.speech_hz * (target.hz / voice.speech_hz).powf(voice.melody);
         }
     }
+    if voice.drawl != 1.0 || voice.unsteady > 0.0 || voice.droop > 0.0 || voice.emphasis > 0.0 {
+        reshape_timing(plan, voice, stress);
+    }
     Ok(())
+}
+
+fn reshape_timing(plan: &mut Plan, voice: Voice, stress: &[Option<f64>]) {
+    let gap_before = |i: usize| {
+        plan.phones[i].start
+            - i.checked_sub(1)
+                .map_or(0.0, |before| plan.phones[before].end)
+    };
+    // A phrase runs up to the next silence.
+    let mut phrase_ends = vec![0; plan.phones.len()];
+    let mut phrase_end = plan.phones.len();
+    for i in (0..plan.phones.len()).rev() {
+        phrase_ends[i] = phrase_end;
+        if gap_before(i) > 1e-6 {
+            phrase_end = i;
+        }
+    }
+    let mut state = voice.seed | 1;
+    let mut spread = || {
+        state = state.wrapping_mul(0x0019_660d).wrapping_add(0x3c6e_f35f);
+        f64::from(state >> 8) / f64::from(u32::MAX >> 8) * 2.0 - 1.0
+    };
+    // Old and new times of each phone's start and end.
+    let mut times: Vec<[f64; 4]> = Vec::with_capacity(plan.phones.len());
+    let mut phrase = (0.0, 0.0);
+    let mut droop = Vec::with_capacity(plan.phones.len());
+    let (mut clock, mut rush, mut since_pause) = (0.0, 0.0, 0);
+    for (i, phone) in plan.phones.iter().enumerate() {
+        let gap = gap_before(i);
+        if i == 0 || gap > 1e-6 {
+            phrase = (phone.start, plan.phones[phrase_ends[i] - 1].end);
+            clock += gap * (1.0 + voice.droop * 0.9);
+            since_pause = 0;
+        }
+        if plan.cues.iter().any(|cue| cue.start == phone.start) {
+            // Fear bolts through a few words, catches, then bolts again.
+            rush = 0.45 * rush + 0.75 * spread();
+            let chance = spread();
+            if since_pause >= 2 && chance < voice.unsteady - 0.45 {
+                clock += voice.unsteady * (0.13 + 0.07 * spread());
+                rush = -0.8;
+                since_pause = 0;
+            }
+            since_pause += 1;
+        }
+        let along = (phone.start - phrase.0) / (phrase.1 - phrase.0);
+        droop.push((phrase.0, phrase.1));
+        let mut scale = 2.0_f64.powf(-0.5 * voice.unsteady * rush);
+        if let Some(stress) = stress[i] {
+            scale *= voice.drawl;
+            // Stressed vowels take time from the others.
+            scale *= 1.0 + voice.emphasis * (0.55 * stress - 0.2);
+            // The end of a sad phrase drags; its beginning does not.
+            scale *= 1.0 + 0.55 * voice.droop * along.powi(3);
+        }
+        let start = clock;
+        clock += (phone.end - phone.start) * scale;
+        times.push([phone.start, phone.end, start, clock]);
+    }
+    let last = times.last().copied().unwrap_or_default();
+    let moved = |time: f64| {
+        let i = times.partition_point(|t| t[1] < time);
+        let Some(&[from, to, start, end]) = times.get(i) else {
+            return last[3] + (time - last[1]);
+        };
+        if time >= from {
+            start + (time - from) / (to - from) * (end - start)
+        } else {
+            // Inside a pause.
+            let [_, before, _, new_before] = i.checked_sub(1).map_or([0.0; 4], |b| times[b]);
+            new_before + (time - before) / (from - before) * (start - new_before)
+        }
+    };
+    let mut previous = -1.0;
+    for target in &mut plan.pitch {
+        if voice.droop > 0.0 {
+            let i = times
+                .partition_point(|t| t[1] < target.time)
+                .min(times.len() - 1);
+            let (start, end) = droop[i];
+            let along = ((target.time - start) / (end - start)).clamp(0.0, 1.0);
+            // Start a little high, as if with effort, and sink.
+            target.hz *= 2.0_f64.powf(voice.droop * (2.0 - 5.0 * along) / 12.0);
+        }
+        target.time = moved(target.time).max(previous + 1e-6);
+        previous = target.time;
+    }
+    for cue in &mut plan.cues {
+        cue.start = times
+            .iter()
+            .find(|t| t[0] == cue.start)
+            .map_or_else(|| moved(cue.start), |t| t[2]);
+        cue.end = moved(cue.end);
+    }
+    plan.duration = moved(plan.duration).max(previous);
+    for (phone, [_, _, start, end]) in plan.phones.iter_mut().zip(&times) {
+        (phone.start, phone.end) = (*start, *end);
+    }
 }
 
 fn contextual_pronunciations<'a>(

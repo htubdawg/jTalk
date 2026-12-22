@@ -32,6 +32,14 @@ pub struct Voice {
     pub melody: f64,
     /// Vowel length against consonants in dialogue. 1 is the usual rhythm.
     pub drawl: f64,
+    /// Rushes, hesitations and an uneven tremble, from 0 to 1.
+    pub unsteady: f64,
+    /// Each phrase sinks, trails off and is followed by a longer pause, from
+    /// 0 to 1. Dialogue only.
+    pub droop: f64,
+    /// Contrast between stressed and unstressed syllables, from 0 (usual) to
+    /// 1 (hammered). Dialogue only.
+    pub emphasis: f64,
 }
 
 /// The seed used before voices had their own.
@@ -53,6 +61,9 @@ impl Default for Voice {
             nasality: 0.0,
             melody: 1.0,
             drawl: 1.0,
+            unsteady: 0.0,
+            droop: 0.0,
+            emphasis: 0.0,
         }
     }
 }
@@ -253,6 +264,9 @@ fn validate(plan: &Plan, voice: Voice, rate: u32) -> Result<()> {
         ("nasality", voice.nasality, 0.0..=1.0),
         ("melody", voice.melody, 0.0..=2.0),
         ("drawl", voice.drawl, 0.5..=2.0),
+        ("unsteady", voice.unsteady, 0.0..=1.0),
+        ("droop", voice.droop, 0.0..=1.0),
+        ("emphasis", voice.emphasis, 0.0..=1.0),
     ] {
         if !range.contains(&value) {
             return Err(invalid(format!(
@@ -851,6 +865,7 @@ fn render_voiced(
     let mut shimmer = 1.0;
     let mut wander = 0.0;
     let mut weak_cycle = false;
+    let mut tremble = 1.0;
     let mut smoothed_hz = 0.0;
     let mut sub_up = false;
     let mut held_hz = 0.0;
@@ -1297,9 +1312,14 @@ fn render_voiced(
                 if vibrato_phase >= 1.0 {
                     vibrato_phase -= 1.0;
                     vibrato_hz = voice.vibrato_hz * (1.0 + 0.06 * roughness.min(1.0) * random());
+                    if voice.unsteady > 0.0 {
+                        // A frightened tremble never keeps an even beat.
+                        vibrato_hz *= 1.0 + 0.4 * voice.unsteady * random();
+                        tremble = 1.0 + 0.9 * voice.unsteady * random();
+                    }
                 }
                 // The wander is a slow, mean-reverting walk of about ±9 cents at the default jitter.
-                let cents = depth * (TAU * vibrato_phase).sin()
+                let cents = depth * tremble * (TAU * vibrato_phase).sin()
                     + period_jitter
                     + wander * 2.5 * voice.jitter_cents;
                 let hz = smoothed_hz * 2.0_f64.powf(cents / 1200.0);
@@ -1699,6 +1719,11 @@ fn render_voiced(
             if let Some(performance) = performance {
                 let db = performance.dynamic_db(time, &mut dynamic_index);
                 value *= 10.0_f64.powf((3.2 * stress + db) / 20.0);
+            }
+            if voice.unsteady > 0.0 && !whisper {
+                // The breath behind the voice shakes with it.
+                let shake = 0.5 + 0.5 * (TAU * vibrato_phase).sin();
+                value *= 1.0 - 0.4 * voice.unsteady * tremble.min(1.5) * shake;
             }
             *sample = value as f32;
         }

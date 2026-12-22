@@ -161,42 +161,43 @@ impl Character {
         let v = &mut self.voice;
         match mood {
             Mood::Afraid => {
-                v.speech_hz *= 1.22;
-                v.vibrato_cents = v.vibrato_cents.max(20.0) + 40.0;
-                v.vibrato_hz = 9.0;
+                v.speech_hz *= 1.2;
+                v.vibrato_cents = v.vibrato_cents.max(15.0) + 30.0;
+                v.vibrato_hz = 8.0;
                 v.breath += 0.2;
-                v.press += 0.15;
-                v.melody *= 1.2;
-                v.drawl *= 0.88;
-                self.speed *= 1.18;
+                v.melody *= 1.25;
+                v.unsteady = 0.85;
+                self.speed *= 1.22;
             }
             Mood::Angry => {
-                v.speech_hz *= 1.1;
+                v.speech_hz *= 1.08;
                 v.breath *= 0.4;
                 v.press += 0.6;
-                v.rasp += 0.22;
-                v.melody *= 1.4;
-                v.drawl *= 0.92;
+                v.rasp += 0.2;
+                v.melody *= 1.35;
+                v.emphasis = 0.8;
                 v.gain *= 1.15;
-                self.speed *= 1.06;
+                self.speed *= 1.04;
             }
             Mood::Sad => {
-                v.speech_hz *= 0.9;
-                v.breath += 0.25;
-                v.press -= 0.6;
-                v.melody *= 0.5;
-                v.drawl *= 1.2;
+                v.speech_hz *= 0.96;
+                v.breath += 0.2;
+                v.press -= 0.45;
+                v.melody *= 0.7;
+                v.droop = 0.9;
+                v.unsteady = 0.2;
+                v.vibrato_cents = v.vibrato_cents.max(12.0);
                 v.gain *= 0.7;
-                self.speed *= 0.84;
+                self.speed *= 0.97;
             }
             Mood::Cheerful => {
-                v.speech_hz *= 1.13;
+                v.speech_hz *= 1.1;
                 // A smile shortens the mouth.
                 v.formant_scale *= 1.03;
                 v.press += 0.1;
-                v.melody *= 1.5;
-                v.drawl *= 1.05;
-                self.speed *= 1.07;
+                v.melody *= 1.4;
+                v.emphasis = 0.45;
+                self.speed *= 1.05;
             }
         }
         v.breath = v.breath.clamp(0.0, 1.0);
