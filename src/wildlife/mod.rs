@@ -1,4 +1,4 @@
-//! Wildlife calls for jSword: mammals, birds, insects, frogs and snakes,
+//! Wildlife calls for jSword: mammals, birds, insects, frogs and reptiles,
 //! rendered from seeded procedural models. See `docs/animal-voices-plan.md`.
 //!
 //! The engine is separate from the speech renderer, so speech and singing
@@ -9,6 +9,7 @@ mod dsp;
 mod insects;
 mod kit;
 mod mammals;
+mod reptiles;
 mod source;
 mod wild_birds;
 mod wild_mammals;
@@ -42,7 +43,7 @@ type Renderer = fn(&Params, f64, &mut Rng) -> Vec<f64>;
 pub struct Sound {
     /// jSword animal kind.
     pub kind: &'static str,
-    /// jSword clip the sound is for: `call`, `threat`, `hurt` or `ambience`.
+    /// jSword clip the sound is for: `call`, `threat`, `hurt`, `ambience`...
     pub clip: &'static str,
     pub sound: &'static str,
     /// Seamless ambience loop rather than a one-shot.
@@ -1602,6 +1603,87 @@ pub static SOUNDS: &[Sound] = &[
         UNMEASURED,
         wild_small::stag_beetle_squeak
     ),
+    sound!(
+        "crocodile",
+        "threat",
+        "hiss",
+        0.8,
+        0.7,
+        UNMEASURED,
+        reptiles::crocodile_hiss
+    ),
+    sound!(
+        "crocodile",
+        "threat",
+        "growl",
+        0.8,
+        0.7,
+        UNMEASURED,
+        reptiles::crocodile_growl
+    ),
+    sound!(
+        "crocodile",
+        "attack",
+        "snap",
+        0.8,
+        0.9,
+        UNMEASURED,
+        reptiles::crocodile_snap
+    ),
+    sound!(
+        "crocodile",
+        "attack",
+        "lunge",
+        0.8,
+        0.9,
+        UNMEASURED,
+        reptiles::crocodile_lunge
+    ),
+    sound!(
+        "crocodile",
+        "hurt",
+        "bellow",
+        0.8,
+        1.0,
+        UNMEASURED,
+        reptiles::crocodile_hurt
+    ),
+    sound!(
+        "crocodile",
+        "call",
+        "bellow",
+        0.8,
+        0.5,
+        UNMEASURED,
+        reptiles::crocodile_bellow
+    ),
+    sound!(
+        "crocodile",
+        "swim",
+        "breath",
+        0.8,
+        0.2,
+        UNMEASURED,
+        reptiles::crocodile_breath
+    ),
+    sound!(
+        "crocodile",
+        "alert",
+        "huff",
+        0.8,
+        0.5,
+        UNMEASURED,
+        reptiles::crocodile_huff
+    ),
+    sound!(
+        "crocodile",
+        "dead",
+        "sigh",
+        0.8,
+        0.2,
+        UNMEASURED,
+        reptiles::crocodile_sigh
+    ),
 ];
 
 /// jTalk kind → the jSword kind it belongs to, as jSword's
@@ -1675,6 +1757,7 @@ static JSWORD_KINDS: &[(&str, &str)] = &[
     ("stag_beetle", "Stag beetle"),
     ("koi", "Koi"),
     ("spiny_lobster", "Spiny lobster"),
+    ("crocodile", "Crocodile"),
 ];
 
 /// The jSword kind a jTalk kind belongs to.
@@ -1701,8 +1784,21 @@ pub struct Call {
     pub looped: bool,
 }
 
+/// Find a sound by its name (`bark`) or with its clip (`call_bark`). A name
+/// that a kind uses for two clips (the crocodile's `bellow`) needs the clip.
 pub fn find_sound(kind: &str, sound: &str) -> Option<&'static Sound> {
-    SOUNDS.iter().find(|s| s.kind == kind && s.sound == sound)
+    let of_kind = || SOUNDS.iter().filter(|s| s.kind == kind);
+    let full = |s: &&Sound| {
+        sound
+            .strip_prefix(s.clip)
+            .and_then(|rest| rest.strip_prefix('_'))
+            == Some(s.sound)
+    };
+    if let Some(entry) = of_kind().find(full) {
+        return Some(entry);
+    }
+    let mut named = of_kind().filter(|s| s.sound == sound);
+    named.next().filter(|_| named.next().is_none())
 }
 
 /// Render one call. The same seed always gives the same samples.
@@ -1714,7 +1810,8 @@ pub fn render_call(
 ) -> Result<Call> {
     let entry = find_sound(kind, sound).ok_or_else(|| {
         invalid(format!(
-            "no wildlife sound '{kind} {sound}'; see `jtalk call --list`"
+            "no single wildlife sound '{kind} {sound}'; see `jtalk call --list` \
+             (add the clip if two share a name, as in `hurt_bellow`)"
         ))
     })?;
     if !(8_000..=192_000).contains(&sample_rate) {
@@ -1737,7 +1834,7 @@ pub fn render_call(
     // Mix the sound's identity into the seed, so seed 3 of the bark and seed
     // 3 of the growl are unrelated.
     let mut hash = 0xcbf2_9ce4_8422_2325_u64;
-    for byte in kind.bytes().chain(*b"/").chain(sound.bytes()) {
+    for byte in kind.bytes().chain(*b"/").chain(entry.sound.bytes()) {
         hash = (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
     }
     let mut rng = Rng::new(options.seed ^ hash);
@@ -1851,10 +1948,14 @@ mod tests {
         .unwrap()
     }
 
+    fn render_entry(entry: &Sound, seed: u64) -> Call {
+        render(entry.kind, &format!("{}_{}", entry.clip, entry.sound), seed)
+    }
+
     #[test]
     fn every_sound_renders_finite_audible_audio() {
         for entry in SOUNDS {
-            let call = render(entry.kind, entry.sound, 1);
+            let call = render_entry(entry, 1);
             let samples = &call.audio.samples;
             assert!(
                 samples.iter().all(|s| s.is_finite()),
@@ -1885,7 +1986,7 @@ mod tests {
     #[test]
     fn loops_join_without_a_click() {
         for entry in SOUNDS.iter().filter(|s| s.looped) {
-            let call = render(entry.kind, entry.sound, 2);
+            let call = render_entry(entry, 2);
             let s = &call.audio.samples;
             assert_eq!(s.len(), (LOOP_SECONDS * 48_000.0) as usize);
             // The step across the join is no bigger than typical steps inside.
@@ -1906,7 +2007,7 @@ mod tests {
     #[test]
     fn one_shots_start_and_end_silent() {
         for entry in SOUNDS.iter().filter(|s| !s.looped) {
-            let call = render(entry.kind, entry.sound, 5);
+            let call = render_entry(entry, 5);
             let s = &call.audio.samples;
             assert_eq!(s[0], 0.0);
             assert!(s[s.len() - 1].abs() < 1e-3);
@@ -1968,11 +2069,40 @@ mod tests {
         let mut seen = std::collections::HashSet::new();
         for entry in SOUNDS {
             assert!(
-                seen.insert((entry.kind, entry.sound)),
+                seen.insert((entry.kind, entry.clip, entry.sound)),
                 "{} {} twice",
                 entry.kind,
                 entry.sound
             );
+        }
+    }
+
+    #[test]
+    fn a_name_two_clips_share_needs_the_clip() {
+        assert!(find_sound("crocodile", "bellow").is_none());
+        assert_eq!(find_sound("crocodile", "hurt_bellow").unwrap().clip, "hurt");
+        assert_eq!(find_sound("crocodile", "call_bellow").unwrap().clip, "call");
+        assert_eq!(find_sound("shiba_inu", "bark").unwrap().clip, "call");
+    }
+
+    #[test]
+    fn crocodile_sounds_keep_to_their_lengths() {
+        for (sound, low, high) in [
+            ("threat_hiss", 1.5, 2.5),
+            ("threat_growl", 1.5, 2.5),
+            ("attack_snap", 0.2, 0.4),
+            ("attack_lunge", 0.4, 0.7),
+            ("hurt_bellow", 0.5, 1.0),
+            ("call_bellow", 3.0, 5.0),
+            ("swim_breath", 0.8, 1.5),
+            ("alert_huff", 0.3, 0.5),
+            ("dead_sigh", 1.5, 2.5),
+        ] {
+            for seed in 1..=8 {
+                let samples = render("crocodile", sound, seed).audio.samples.len();
+                let seconds = samples as f64 / 48_000.0;
+                assert!((low..=high).contains(&seconds), "{sound} {seed}: {seconds}");
+            }
         }
     }
 

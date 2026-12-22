@@ -96,7 +96,7 @@ enum Command {
     Call {
         /// jSword animal kind, e.g. shiba_inu.
         kind: Option<String>,
-        /// Sound, e.g. bark.
+        /// Sound, e.g. bark, or with its clip, e.g. call_bark.
         sound: Option<String>,
         #[arg(long, default_value_t = 0)]
         seed: u64,
@@ -489,7 +489,8 @@ fn export_wildlife(directory: &Path, variants: u64, sample_rate: u32) -> Result<
                 seed: variant,
                 ..Default::default()
             };
-            let call = wildlife::render_call(entry.kind, entry.sound, options, sample_rate)?;
+            let sound = format!("{}_{}", entry.clip, entry.sound);
+            let call = wildlife::render_call(entry.kind, &sound, options, sample_rate)?;
             let name = format!(
                 "{}/{}_{}_{variant:02}.wav",
                 entry.kind, entry.clip, entry.sound

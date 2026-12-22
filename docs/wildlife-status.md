@@ -4,6 +4,24 @@
 `claude-branch-two`, second pass 2026-12-21 on `claude-branch-one`. Read this
 before continuing.
 
+## Crocodile (2026-12-22)
+
+The owner gave a table of nine sounds with when each plays, what it should
+sound like and its length. They are in `src/wildlife/reptiles.rs` as kind
+`crocodile`, 8 variants each: `threat_hiss`, `threat_growl`, `attack_snap`,
+`attack_lunge`, `hurt_bellow`, `call_bellow`, `swim_breath`, `alert_huff`,
+`dead_sigh`. A test holds every variant to the table's lengths. The jSword
+name `Crocodile` in the manifest is assumed, not checked. **Not yet heard by
+the owner.** No crocodile recording was available to measure against.
+
+- `bellow` is used by two clips, so `jtalk call crocodile` needs
+  `hurt_bellow` or `call_bellow`. Every sound also accepts its full name.
+- Growl and bellow are trains of separate pulses ringing the throat
+  (`Pulses`) with a voice under them. The AudioSet screen hears both as an
+  engine or propeller, as it did in every version tried. Pulses you can count
+  are what the owner asked for, so that is left for their ear.
+- Pulses only 2 ms wide ticked like a machine; they are now about 6 ms.
+
 ## Second pass (2026-12-21): every jSword animal
 
 The first pass covered 17 kinds. The owner asked for **all** of jSword's
