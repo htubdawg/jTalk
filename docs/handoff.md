@@ -58,7 +58,15 @@ wildlife merged in).
 - Third version: screams keep only the hold and the crack, almost no air, and
   each voice's own register (`anchor` 560 Hz, pitch ratio to the 0.5). Scared is
   mildly quicker and higher, with a gentle tremble and no pauses. Sad, angry and
-  cheerful are byte-identical to the second version. **No verdict yet.**
+  cheerful are byte-identical to the second version. **User: "everything is
+  mostly acceptable however we are still lacking cohesion between the moods on
+  the same voice."**
+- Fourth version: a mood no longer touches throat size or adds breath, and
+  hardly moves press, rasp and base pitch. Long-term spectrum change from
+  calm fell from 2.3-3.2 dB to 1.5-2.6 dB (the closest two different characters
+  are 2.5 dB apart). A speaker-recognition model already called every mood the
+  same person (0.92-0.95 against 0.42 between characters), so it does not
+  measure this complaint. **No verdict yet.**
 - The user said **no** to clearer tricky words ("village", "Halt!") and
   **maybe later** to a character picker in the Windows app.
 

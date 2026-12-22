@@ -155,35 +155,36 @@ impl Character {
         ]
     }
 
-    /// The same person in a mood. Changes are relative, so a character stays
-    /// recognisable.
+    /// The same person in a mood.
+    ///
+    /// Throat size, noise seed and most of the voice quality say who is
+    /// talking, so a mood barely touches them. It lives in the melody, the
+    /// rhythm and the steadiness instead.
     pub fn in_mood(mut self, mood: Mood) -> Self {
         let v = &mut self.voice;
         match mood {
             Mood::Afraid => {
-                v.speech_hz *= 1.25;
+                v.speech_hz *= 1.12;
                 v.vibrato_cents = v.vibrato_cents.max(10.0) + 30.0;
                 v.vibrato_hz = 7.0;
-                v.breath += 0.15;
                 v.melody *= 1.3;
                 v.emphasis = 0.3;
                 v.unsteady = 0.3;
                 self.speed *= 1.12;
             }
             Mood::Angry => {
-                v.speech_hz *= 1.08;
-                v.breath *= 0.4;
-                v.press += 0.6;
-                v.rasp += 0.2;
-                v.melody *= 1.35;
+                v.speech_hz *= 1.04;
+                v.breath *= 0.8;
+                v.press += 0.15;
+                v.rasp *= 1.2;
+                v.melody *= 1.4;
                 v.emphasis = 0.8;
                 v.gain *= 1.15;
                 self.speed *= 1.04;
             }
             Mood::Sad => {
-                v.speech_hz *= 0.96;
-                v.breath += 0.2;
-                v.press -= 0.45;
+                v.speech_hz *= 0.98;
+                v.press -= 0.12;
                 v.melody *= 0.7;
                 v.droop = 0.9;
                 v.unsteady = 0.2;
@@ -192,20 +193,15 @@ impl Character {
                 self.speed *= 0.97;
             }
             Mood::Cheerful => {
-                v.speech_hz *= 1.1;
-                // A smile shortens the mouth.
-                v.formant_scale *= 1.03;
-                v.press += 0.1;
+                v.speech_hz *= 1.06;
                 v.melody *= 1.4;
                 v.emphasis = 0.45;
                 self.speed *= 1.05;
             }
         }
-        v.breath = v.breath.clamp(0.0, 1.0);
         v.press = v.press.clamp(-1.0, 1.0);
-        v.rasp = v.rasp.clamp(0.0, 1.0);
-        v.melody = v.melody.clamp(0.0, 2.0);
-        v.drawl = v.drawl.clamp(0.5, 2.0);
+        v.rasp = v.rasp.min(1.0);
+        v.melody = v.melody.min(2.0);
         self
     }
 
