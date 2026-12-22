@@ -40,6 +40,12 @@ pub struct Voice {
     /// Contrast between stressed and unstressed syllables, from 0 (usual) to
     /// 1 (hammered). Dialogue only.
     pub emphasis: f64,
+    /// Where each phrase heads: -1 drives down to its end, 1 climbs and stays
+    /// up. Dialogue only.
+    pub rise: f64,
+    /// How much louder high syllables are, as a multiple of the usual link
+    /// between pitch and loudness. Dialogue only.
+    pub punch: f64,
 }
 
 /// The seed used before voices had their own.
@@ -64,6 +70,8 @@ impl Default for Voice {
             unsteady: 0.0,
             droop: 0.0,
             emphasis: 0.0,
+            rise: 0.0,
+            punch: 1.0,
         }
     }
 }
@@ -267,6 +275,8 @@ fn validate(plan: &Plan, voice: Voice, rate: u32) -> Result<()> {
         ("unsteady", voice.unsteady, 0.0..=1.0),
         ("droop", voice.droop, 0.0..=1.0),
         ("emphasis", voice.emphasis, 0.0..=1.0),
+        ("rise", voice.rise, -1.0..=1.0),
+        ("punch", voice.punch, 0.0..=4.0),
     ] {
         if !range.contains(&value) {
             return Err(invalid(format!(
@@ -1776,7 +1786,8 @@ fn render_voiced(
             if MELODY_LOUDNESS > 0.0 && !singing && !whisper && smoothed_hz > 0.0 {
                 // Louder when higher: pitch and loudness rise and fall together.
                 let semitones = 12.0 * (smoothed_hz / voice.speech_hz).log2();
-                value *= 10.0_f64.powf(MELODY_LOUDNESS * semitones.clamp(-12.0, 12.0) / 20.0);
+                value *= 10.0_f64
+                    .powf(MELODY_LOUDNESS * voice.punch * semitones.clamp(-12.0, 12.0) / 20.0);
             }
             if let Some(performance) = performance {
                 let db = performance.dynamic_db(time, &mut dynamic_index);

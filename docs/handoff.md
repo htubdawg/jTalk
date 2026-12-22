@@ -66,7 +66,15 @@ wildlife merged in).
   calm fell from 2.3-3.2 dB to 1.5-2.6 dB (the closest two different characters
   are 2.5 dB apart). A speaker-recognition model already called every mood the
   same person (0.92-0.95 against 0.42 between characters), so it does not
-  measure this complaint. **No verdict yet.**
+  measure this complaint. **User: "more cohesive and less informative".**
+  Angry and cheerful had become nearly the same delivery.
+- Fifth version: the voice stays locked and each mood gets its own tune. New
+  `rise` (phrases climb or drive down), `punch` (louder high syllables), and
+  `emphasis` now also swings pitch around the speaker's own. Scared climbs with
+  a narrow range, angry hammers and falls, cheerful bounces and ends up, sad
+  flattens and sinks. Acted speech tops out about 7 semitones above the
+  speaking pitch: without that the child peaked at 550 Hz, near a squeal.
+  **No verdict yet.**
 - The user said **no** to clearer tricky words ("village", "Halt!") and
   **maybe later** to a character picker in the Windows app.
 

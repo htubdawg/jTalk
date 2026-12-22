@@ -164,39 +164,47 @@ impl Character {
         let v = &mut self.voice;
         match mood {
             Mood::Afraid => {
-                v.speech_hz *= 1.12;
-                v.vibrato_cents = v.vibrato_cents.max(10.0) + 30.0;
-                v.vibrato_hz = 7.0;
-                v.melody *= 1.3;
-                v.emphasis = 0.3;
-                v.unsteady = 0.3;
-                self.speed *= 1.12;
+                // High, tight and climbing, as if every phrase were a question.
+                v.speech_hz *= 1.14;
+                v.vibrato_cents = v.vibrato_cents.max(10.0) + 45.0;
+                v.vibrato_hz = 7.5;
+                v.melody *= 0.75;
+                v.rise = 0.75;
+                v.unsteady = 0.35;
+                self.speed *= 1.14;
             }
             Mood::Angry => {
+                // Hammers the stressed words and drives down to the end.
                 v.speech_hz *= 1.04;
                 v.breath *= 0.8;
                 v.press += 0.15;
                 v.rasp *= 1.2;
-                v.melody *= 1.4;
-                v.emphasis = 0.8;
+                v.melody *= 1.1;
+                v.emphasis = 1.0;
+                v.rise = -0.8;
+                v.punch = 1.7;
                 v.gain *= 1.15;
-                self.speed *= 1.04;
             }
             Mood::Sad => {
+                // Little melody, and what there is sinks.
                 v.speech_hz *= 0.98;
                 v.press -= 0.12;
-                v.melody *= 0.7;
-                v.droop = 0.9;
+                v.melody *= 0.45;
+                v.droop = 1.0;
                 v.unsteady = 0.2;
-                v.vibrato_cents = v.vibrato_cents.max(12.0);
+                v.vibrato_cents = v.vibrato_cents.max(14.0);
                 v.gain *= 0.7;
-                self.speed *= 0.97;
+                self.speed *= 0.95;
             }
             Mood::Cheerful => {
-                v.speech_hz *= 1.06;
-                v.melody *= 1.4;
-                v.emphasis = 0.45;
-                self.speed *= 1.05;
+                // Bounces from word to word and ends up.
+                v.speech_hz *= 1.05;
+                v.melody *= 1.45;
+                v.emphasis = 0.6;
+                v.rise = 0.45;
+                v.drawl *= 1.06;
+                v.punch = 1.3;
+                self.speed *= 1.1;
             }
         }
         v.press = v.press.clamp(-1.0, 1.0);

@@ -612,6 +612,7 @@ fn shape_delivery(plan: &mut Plan, voice: Voice, stress: &[Option<f64>]) -> Resu
         ("unsteady", voice.unsteady, 0.0..=1.0),
         ("droop", voice.droop, 0.0..=1.0),
         ("emphasis", voice.emphasis, 0.0..=1.0),
+        ("rise", voice.rise, -1.0..=1.0),
     ] {
         if !range.contains(&value) {
             return Err(invalid(format!(
@@ -626,11 +627,19 @@ fn shape_delivery(plan: &mut Plan, voice: Voice, stress: &[Option<f64>]) -> Resu
             target.hz = voice.speech_hz * (target.hz / voice.speech_hz).powf(voice.melody);
         }
     }
-    if voice.drawl != 1.0 || voice.unsteady > 0.0 || voice.droop > 0.0 || voice.emphasis > 0.0 {
+    if voice.drawl != 1.0
+        || voice.unsteady > 0.0
+        || voice.droop > 0.0
+        || voice.emphasis > 0.0
+        || voice.rise != 0.0
+    {
         reshape_timing(plan, voice, stress);
     }
     Ok(())
 }
+
+/// Semitones above the speaking pitch where strongly acted speech tops out.
+const HIGHEST_COMFORTABLE: f64 = 7.0;
 
 fn reshape_timing(plan: &mut Plan, voice: Voice, stress: &[Option<f64>]) {
     let gap_before = |i: usize| {
@@ -706,14 +715,25 @@ fn reshape_timing(plan: &mut Plan, voice: Voice, stress: &[Option<f64>]) {
     };
     let mut previous = -1.0;
     for target in &mut plan.pitch {
-        if voice.droop > 0.0 {
+        if voice.droop > 0.0 || voice.emphasis > 0.0 || voice.rise != 0.0 {
             let i = times
                 .partition_point(|t| t[1] < target.time)
                 .min(times.len() - 1);
             let (start, end) = droop[i];
             let along = ((target.time - start) / (end - start)).clamp(0.0, 1.0);
             // Start a little high, as if with effort, and sink.
-            target.hz *= 2.0_f64.powf(voice.droop * (2.0 - 5.0 * along) / 12.0);
+            let mut semitones = voice.droop * (2.0 - 5.0 * along);
+            // Most of the climb or drop comes on the last words.
+            semitones += voice.rise * (7.0 * along.powi(2) - 1.5);
+            // Swing around the speaker's own pitch instead of raising it.
+            semitones += voice.emphasis * if stress[i] == Some(1.0) { 2.2 } else { -2.0 };
+            semitones += 12.0 * (target.hz / voice.speech_hz).log2();
+            if voice.rise != 0.0 && semitones > HIGHEST_COMFORTABLE {
+                // Lively voices, such as the child's, would otherwise peak in
+                // a squeal and stop sounding like the same person.
+                semitones = HIGHEST_COMFORTABLE + 0.25 * (semitones - HIGHEST_COMFORTABLE);
+            }
+            target.hz = voice.speech_hz * 2.0_f64.powf(semitones / 12.0);
         }
         target.time = moved(target.time).max(previous + 1e-6);
         previous = target.time;
