@@ -336,6 +336,20 @@ mod tests {
     }
 
     #[test]
+    fn lines_may_end_on_a_vowel_without_punctuation() {
+        let merchant = Character::named("merchant").unwrap();
+        let none = Pronunciations::default();
+        for text in ["Who are you", "I saw you there by the sea"] {
+            let mut plan = plan_speech(text, merchant.voice, merchant.speed, &none).unwrap();
+            // The case under test: retiming rounds the last target past the end.
+            assert!(plan.pitch.last().unwrap().time > plan.duration, "{text}");
+            render(&plan, merchant.voice, 16_000).unwrap();
+            plan.pitch.last_mut().unwrap().time = plan.duration + 1e-6;
+            assert!(render(&plan, merchant.voice, 16_000).is_err());
+        }
+    }
+
+    #[test]
     fn generated_people_are_valid_repeatable_and_different() {
         use PersonKind::*;
         for kind in [Man, Woman, Child, Elder] {

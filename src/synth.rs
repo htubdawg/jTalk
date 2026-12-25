@@ -321,7 +321,8 @@ fn validate(plan: &Plan, voice: Voice, rate: u32) -> Result<()> {
     }
     let mut last = -1.0;
     for pitch in &plan.pitch {
-        if !(0.0..=plan.duration).contains(&pitch.time)
+        // Retiming can leave a target on the last phone's end a rounding error late.
+        if !(0.0..=plan.duration + 1e-9).contains(&pitch.time)
             || pitch.time <= last
             || !(8.0..=rate as f64 * 0.4).contains(&pitch.hz)
         {

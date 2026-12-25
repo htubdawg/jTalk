@@ -63,12 +63,19 @@ Things to know:
   --jitter 0 --oversample`, shout, whisper, `--expressive`, `sing
   examples/stay-with-me.musicxml`, each `--character` with each `--mood`, and
   each `noise`. The prep passed this on 331 files.
-- `cargo test --release` has 19 library and 36 workflow tests (about 35 s,
-  nearly all wildlife); run it with `--no-default-features` as well (18 and 33). `cargo clippy --release --all-targets` is clean. The
+- `cargo test --release` has 20 library and 36 workflow tests (about 35 s,
+  nearly all wildlife); run it with `--no-default-features` as well (19 and 33). `cargo clippy --release --all-targets` is clean. The
   Windows app type-checks with
   `cargo check --target x86_64-pc-windows-gnu --bin jtalk-desktop`.
 - `downloads/` holds builds from before the characters. The user said "maybe
   later", then "no", to a character picker in the Windows app.
+
+## Session 2026-12-25: pitch target past the end
+
+Reported from jSword: lines ending on a vowel without punctuation ("Who are
+you", merchant) could fail with "pitch targets must be strictly ordered".
+Retiming left the last target a rounding error past `plan.duration`. The check
+in `synth.rs` now allows the 1e-9 the phones get. Renders are byte-identical.
 
 ## Session 2026-12-22: crocodile
 
